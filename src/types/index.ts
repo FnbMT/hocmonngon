@@ -78,6 +78,7 @@ export interface Course {
   zaloGroupLink?: string;
   reviews?: Review[];
   transferSyntax?: string; // Mã cú pháp riêng cho khóa học (vd: 'PHOBO', 'SUPLUON', 'COMTAM') để phân biệt và tự động kích hoạt qua SePay webhook
+  sortOrder?: number; // Thứ tự hiển thị khóa học trong cùng nhóm (nhỏ hơn hiển thị trước)
 }
 
 export interface StudentDiscount {

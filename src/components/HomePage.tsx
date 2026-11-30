@@ -269,13 +269,19 @@ export const HomePage: React.FC<HomePageProps> = ({
           : ['KHÓA HỌC ONLINE MỞ QUÁN'];
         const groupedCourses = groups.map((groupName, gIdx) => {
           const normalized = groupName.trim().toLowerCase();
-          const matched = chefCourses.filter(c => {
-            const cGroup = (c.courseGroup || '').trim().toLowerCase();
-            if (!cGroup) return gIdx === 0;
-            if (cGroup === normalized) return true;
-            if (gIdx === 0 && !groups.some(g => g.trim().toLowerCase() === cGroup)) return true;
-            return false;
-          });
+          const matched = chefCourses
+            .filter(c => {
+              const cGroup = (c.courseGroup || '').trim().toLowerCase();
+              if (!cGroup) return gIdx === 0;
+              if (cGroup === normalized) return true;
+              if (gIdx === 0 && !groups.some(g => g.trim().toLowerCase() === cGroup)) return true;
+              return false;
+            })
+            .sort((a, b) => {
+              const diff = (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER);
+              if (diff !== 0) return diff;
+              return a.title.localeCompare(b.title, 'vi', { sensitivity: 'base' });
+            });
           return { groupName, courses: matched };
         });
         const activeGroups = groupedCourses.filter((g, gIdx) => g.courses.length > 0 || (chefCourses.length > 0 && gIdx === 0));

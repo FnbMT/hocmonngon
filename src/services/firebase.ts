@@ -469,6 +469,7 @@ export const FirebaseService = {
             courses.push({ ...item, id: cId });
           }
         });
+        courses.sort((a, b) => (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER));
       }
 
       const deletedStudentIds = new Set(StorageService.getDeletedStudentIds());
@@ -593,6 +594,7 @@ export const FirebaseService = {
                 const item = d.data() as Course;
                 list.push({ ...item, id: item.id || d.id });
               });
+              list.sort((a, b) => (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER));
               handlers.onCourses?.(list);
             }
           },

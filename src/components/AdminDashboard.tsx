@@ -490,7 +490,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             if (gIdx === 0 && !definedGroups.some(dg => dg.trim().toLowerCase() === cGroup)) return true;
             return false;
           })
-          .sort((a, b) => a.title.localeCompare(b.title, 'vi', { sensitivity: 'base' }));
+          .sort((a, b) => {
+            const diff = (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER);
+            if (diff !== 0) return diff;
+            return a.title.localeCompare(b.title, 'vi', { sensitivity: 'base' });
+          });
 
         if (groupCourses.length > 0) {
           groups.push({ groupName, courses: groupCourses });
@@ -706,6 +710,95 @@ service cloud.firestore {
         message: `Đã cập nhật thứ tự hiển thị của Giảng viên "${chef?.name || 'Bếp trưởng'}"!`
       });
     }
+  };
+
+  // Reorder Course within its group (Admin: all courses, Instructor: own courses only)
+  const handleMoveCourse = (course: Course, direction: 'up' | 'down' | 'top') => {
+    if (isInstructor && course.instructorId !== currentInstructorId) {
+      setActionAlert({
+        type: 'error',
+        message: 'Bạn chỉ có quyền sắp xếp các khóa học do mình phụ trách.'
+      });
+      return;
+    }
+
+    const updatedList = StorageService.moveCourseInGroup(course.id, direction);
+    const refreshedCourse = updatedList.find(c => c.id === course.id);
+    if (refreshedCourse && selectedCourseForLessons?.id === course.id) {
+      setSelectedCourseForLessons(refreshedCourse);
+    }
+    onRefreshData();
+    setActionAlert({
+      type: 'success',
+      message:
+        direction === 'top'
+          ? `Đã đưa khóa học "${course.title}" lên VỊ TRÍ ĐẦU TIÊN trong nhóm!`
+          : `Đã cập nhật thứ tự hiển thị của khóa học "${course.title}"!`
+    });
+  };
+
+  // Move Course to another group of the same instructor (e.g. chuyển sang KHÓA HỌC MIỄN PHÍ)
+  const handleMoveCourseToGroup = (course: Course, targetGroupName: string) => {
+    if (isInstructor && course.instructorId !== currentInstructorId) {
+      setActionAlert({
+        type: 'error',
+        message: 'Bạn chỉ có quyền di chuyển nhóm cho các khóa học của mình.'
+      });
+      return;
+    }
+    const cleanTarget = targetGroupName.trim();
+    if (!cleanTarget) return;
+
+    const updated = StorageService.moveCourseToGroup(course.id, cleanTarget);
+    if (updated) {
+      if (selectedCourseForLessons?.id === course.id) {
+        setSelectedCourseForLessons(updated);
+      }
+      onRefreshData();
+      setActionAlert({
+        type: 'success',
+        message: `Đã chuyển khóa học "${course.title}" sang nhóm "${cleanTarget}"!`
+      });
+    }
+  };
+
+  // Quick Add Course Group inside Tab 3 (for both Admin & Instructor)
+  const [quickGroupChefId, setQuickGroupChefId] = useState<string | null>(null);
+  const [quickGroupName, setQuickGroupName] = useState('');
+
+  const handleQuickAddCourseGroup = (chef: Instructor) => {
+    if (isInstructor && chef.id !== currentInstructorId) {
+      setActionAlert({
+        type: 'error',
+        message: 'Bạn chỉ có quyền tạo nhóm khóa học cho tài khoản giảng viên của mình.'
+      });
+      return;
+    }
+    const cleanName = quickGroupName.trim();
+    if (!cleanName) return;
+
+    const existing = chef.courseGroups && chef.courseGroups.length > 0
+      ? chef.courseGroups
+      : ['KHÓA HỌC ONLINE MỞ QUÁN'];
+    if (existing.some(g => g.trim().toLowerCase() === cleanName.toLowerCase())) {
+      setActionAlert({
+        type: 'warning',
+        message: `Nhóm "${cleanName}" đã tồn tại trong danh sách của ${chef.name}.`
+      });
+      return;
+    }
+
+    const updatedGroups = [...existing, cleanName];
+    const updatedChef: Instructor = { ...chef, courseGroups: updatedGroups };
+    StorageService.updateInstructor(updatedChef);
+    setLocalInstructors(prev => prev.map(i => (i.id === chef.id ? updatedChef : i)));
+    onRefreshData();
+    setQuickGroupName('');
+    setQuickGroupChefId(null);
+    setActionAlert({
+      type: 'success',
+      message: `Đã thêm nhóm mới "${cleanName}" cho giảng viên ${chef.name}. Bạn có thể chuyển khóa học sang nhóm này ngay bây giờ!`
+    });
   };
 
   // Review Images File / Camera Handlers
@@ -2759,7 +2852,7 @@ service cloud.firestore {
                     </span>
                   </label>
                   <p className="text-[11px] text-stone-500 mt-0.5">
-                    Sắp xếp khoa học theo từng Giảng viên → Nhóm khóa học → Tên khóa học (A-Z) để tìm và quản lý bài học nhanh chóng.
+                    Sắp xếp thứ tự khóa học (lên/xuống/đầu nhóm) và chuyển khóa học giữa các nhóm (VD: sang nhóm miễn phí) trực tiếp trên từng thẻ khóa học.
                   </p>
                 </div>
 
@@ -2886,20 +2979,77 @@ service cloud.firestore {
                             </div>
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNewCourseInstructorId(section.instructor.id);
-                              setShowAddCourseModal(true);
-                            }}
-                            className="px-2.5 py-1 bg-white hover:bg-red-50 text-red-700 border border-stone-200 hover:border-red-200 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
-                          >
-                            <Plus className="w-3 h-3" />
-                            <span className="hidden sm:inline">Thêm khóa cho GV</span>
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {(!isInstructor || section.instructor.id === currentInstructorId) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setQuickGroupChefId(prev => prev === section.instructor.id ? null : section.instructor.id);
+                                  setQuickGroupName('');
+                                }}
+                                className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-stone-200 hover:border-emerald-200 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                                title="Tạo thêm nhóm khóa học mới (VD: KHÓA HỌC MIỄN PHÍ)"
+                              >
+                                <FolderOpen className="w-3 h-3" />
+                                <span className="hidden sm:inline">Tạo nhóm mới</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNewCourseInstructorId(section.instructor.id);
+                                setShowAddCourseModal(true);
+                              }}
+                              className="px-2.5 py-1 bg-white hover:bg-red-50 text-red-700 border border-stone-200 hover:border-red-200 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Plus className="w-3 h-3" />
+                              <span className="hidden sm:inline">Thêm khóa cho GV</span>
+                            </button>
+                          </div>
                         </div>
 
-                        {/* Level 2: Nhóm Khóa Học -> Level 3: Khóa Học Sắp Xếp A-Z */}
+                        {/* Inline Quick Add Group Bar */}
+                        {quickGroupChefId === section.instructor.id && (
+                          <div className="px-4 py-2.5 bg-emerald-50/80 border-b border-emerald-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                            <input
+                              type="text"
+                              value={quickGroupName}
+                              onChange={(e) => setQuickGroupName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleQuickAddCourseGroup(section.instructor);
+                                }
+                              }}
+                              placeholder="Nhập tên nhóm mới (VD: KHÓA HỌC MIỄN PHÍ, KHÓA ĐẶC BIỆT...)"
+                              className="flex-1 px-3 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-semibold text-stone-800 focus:outline-none focus:border-emerald-600"
+                              autoFocus
+                            />
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleQuickAddCourseGroup(section.instructor)}
+                                disabled={!quickGroupName.trim()}
+                                className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white rounded-lg text-xs font-bold cursor-pointer"
+                              >
+                                Lưu nhóm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setQuickGroupChefId(null);
+                                  setQuickGroupName('');
+                                }}
+                                className="px-2.5 py-1.5 bg-white hover:bg-stone-100 text-stone-600 border border-stone-200 rounded-lg text-xs font-bold cursor-pointer"
+                              >
+                                Hủy
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Level 2: Nhóm Khóa Học -> Level 3: Khóa Học theo thứ tự tùy chỉnh */}
                         {!isCollapsed && (
                           <div className="p-3 sm:p-4 space-y-4">
                             {section.groups.map((grp) => (
@@ -2917,14 +3067,20 @@ service cloud.firestore {
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                                  {grp.courses.map((course) => {
+                                  {grp.courses.map((course, cIdx) => {
                                     const totalLessons = course.chapters.reduce((acc, c) => acc + c.lessons.length, 0);
                                     const isSelected = selectedCourseForLessons?.id === course.id;
+                                    const canManageThisCourse = !isInstructor || course.instructorId === currentInstructorId;
+                                    const chefGroupsForCourse = (section.instructor.courseGroups && section.instructor.courseGroups.length > 0)
+                                      ? section.instructor.courseGroups
+                                      : ['KHÓA HỌC ONLINE MỞ QUÁN'];
+                                    const currentGroupVal = chefGroupsForCourse.find(
+                                      g => g.trim().toLowerCase() === grp.groupName.trim().toLowerCase()
+                                    ) || chefGroupsForCourse[0];
 
                                     return (
-                                      <button
+                                      <div
                                         key={course.id}
-                                        type="button"
                                         onClick={() => setSelectedCourseForLessons(course)}
                                         className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between relative group ${
                                           isSelected
@@ -2932,6 +3088,51 @@ service cloud.firestore {
                                             : 'bg-white hover:bg-stone-50 border-stone-200 hover:border-stone-300'
                                         }`}
                                       >
+                                        {/* Top Row: Thứ tự hiển thị & Nút sắp xếp nhanh */}
+                                        {canManageThisCourse && (
+                                          <div
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="flex items-center justify-between gap-1 pb-2 mb-2 border-b border-stone-100"
+                                          >
+                                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-black tabular-nums ${
+                                              cIdx === 0
+                                                ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                                                : 'bg-stone-100 text-stone-600'
+                                            }`}>
+                                              #{cIdx + 1}
+                                            </span>
+                                            <div className="flex items-center gap-1">
+                                              <button
+                                                type="button"
+                                                disabled={cIdx === 0}
+                                                onClick={() => handleMoveCourse(course, 'top')}
+                                                title="Đưa lên vị trí đầu tiên (#1)"
+                                                className="p-1 rounded bg-stone-100 hover:bg-amber-100 text-stone-600 hover:text-amber-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                              >
+                                                <ChevronsUp className="w-3 h-3" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={cIdx === 0}
+                                                onClick={() => handleMoveCourse(course, 'up')}
+                                                title="Di chuyển lên trước 1 bậc"
+                                                className="p-1 rounded bg-stone-100 hover:bg-stone-200 text-stone-700 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                              >
+                                                <ArrowUp className="w-3 h-3" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={cIdx === grp.courses.length - 1}
+                                                onClick={() => handleMoveCourse(course, 'down')}
+                                                title="Di chuyển xuống sau 1 bậc"
+                                                className="p-1 rounded bg-stone-100 hover:bg-stone-200 text-stone-700 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                              >
+                                                <ArrowDown className="w-3 h-3" />
+                                              </button>
+                                            </div>
+                                          </div>
+                                        )}
+
                                         <div className="flex items-start gap-2.5">
                                           <img
                                             src={course.thumbnail || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=400&q=80'}
@@ -2948,6 +3149,34 @@ service cloud.firestore {
                                           </div>
                                         </div>
 
+                                        {/* Chuyển nhanh sang nhóm khác (vd: chuyển xuống nhóm Miễn phí) */}
+                                        {canManageThisCourse && chefGroupsForCourse.length > 1 && (
+                                          <div
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="mt-2 pt-1.5 border-t border-stone-100"
+                                          >
+                                            <label className="flex items-center gap-1 text-[10px] font-bold text-stone-500 mb-1">
+                                              <FolderOpen className="w-3 h-3 text-[#0e4a38]" />
+                                              <span>Chuyển nhóm:</span>
+                                            </label>
+                                            <select
+                                              value={currentGroupVal}
+                                              onChange={(e) => {
+                                                if (e.target.value !== currentGroupVal) {
+                                                  handleMoveCourseToGroup(course, e.target.value);
+                                                }
+                                              }}
+                                              className="w-full px-2 py-1 bg-stone-50 hover:bg-white border border-stone-200 rounded-lg text-[10px] font-bold text-[#0e4a38] focus:outline-none focus:border-[#0e4a38] cursor-pointer"
+                                            >
+                                              {chefGroupsForCourse.map((gName) => (
+                                                <option key={gName} value={gName}>
+                                                  {gName}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          </div>
+                                        )}
+
                                         <div className="mt-2 pt-1.5 border-t border-stone-100 flex items-center justify-between text-[10px]">
                                           <span className="font-bold text-red-700 tabular-nums">
                                             {formatPrice(course.discountPrice)}
@@ -2963,7 +3192,7 @@ service cloud.firestore {
                                             </span>
                                           )}
                                         </div>
-                                      </button>
+                                      </div>
                                     );
                                   })}
                                 </div>

@@ -500,18 +500,119 @@ export const StorageService = {
       'course-nuoc-lau-doc-quyen': 'NUOCLAU',
       'course-mon-nhau-sot-bbq': 'MONNHAU'
     };
-    return filtered.map(c => ({
-      ...c,
-      transferSyntax: c.transferSyntax || syntaxMap[c.id] || (c.slug ? c.slug.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase() : `KHOA${c.id.slice(-4).toUpperCase()}`),
-      thumbnail: (c.thumbnail && c.thumbnail.trim()) ? c.thumbnail : 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80',
-      instructorAvatar: (c.instructorAvatar && c.instructorAvatar.trim()) ? c.instructorAvatar : 'https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=400&q=80',
-      reviews: c.reviews?.map(r => {
-        const rev = { ...r };
-        if (!rev.avatar || !rev.avatar.trim()) delete rev.avatar;
-        if (!rev.dishImage || !rev.dishImage.trim()) delete rev.dishImage;
-        return rev;
-      })
-    }));
+    return filtered
+      .map(c => ({
+        ...c,
+        transferSyntax: c.transferSyntax || syntaxMap[c.id] || (c.slug ? c.slug.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase() : `KHOA${c.id.slice(-4).toUpperCase()}`),
+        thumbnail: (c.thumbnail && c.thumbnail.trim()) ? c.thumbnail : 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80',
+        instructorAvatar: (c.instructorAvatar && c.instructorAvatar.trim()) ? c.instructorAvatar : 'https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=400&q=80',
+        reviews: c.reviews?.map(r => {
+          const rev = { ...r };
+          if (!rev.avatar || !rev.avatar.trim()) delete rev.avatar;
+          if (!rev.dishImage || !rev.dishImage.trim()) delete rev.dishImage;
+          return rev;
+        })
+      }))
+      .sort((a, b) => (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER));
+  },
+  moveCourseInGroup(courseId: string, direction: 'up' | 'down' | 'top'): Course[] {
+    const allCourses = this.getCourses();
+    const target = allCourses.find(c => c.id === courseId);
+    if (!target) return allCourses;
+
+    const owner = this.getInstructorById(target.instructorId);
+    const definedGroups = (owner?.courseGroups && owner.courseGroups.length > 0)
+      ? owner.courseGroups
+      : ['KHÓA HỌC ONLINE MỞ QUÁN'];
+    const resolveGroupNorm = (c: Course) => {
+      const raw = (c.courseGroup || '').trim().toLowerCase();
+      if (!raw || !definedGroups.some(g => g.trim().toLowerCase() === raw)) {
+        return definedGroups[0].trim().toLowerCase();
+      }
+      return raw;
+    };
+
+    const targetGroupNorm = resolveGroupNorm(target);
+    const siblings = allCourses
+      .filter(c => c.instructorId === target.instructorId && resolveGroupNorm(c) === targetGroupNorm)
+      .sort((a, b) => {
+        const diff = (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER);
+        if (diff !== 0) return diff;
+        return a.title.localeCompare(b.title, 'vi', { sensitivity: 'base' });
+      });
+
+    const idx = siblings.findIndex(c => c.id === courseId);
+    if (idx === -1) return allCourses;
+
+    if (direction === 'top' && idx > 0) {
+      const [item] = siblings.splice(idx, 1);
+      siblings.unshift(item);
+    } else if (direction === 'up' && idx > 0) {
+      const temp = siblings[idx];
+      siblings[idx] = siblings[idx - 1];
+      siblings[idx - 1] = temp;
+    } else if (direction === 'down' && idx < siblings.length - 1) {
+      const temp = siblings[idx];
+      siblings[idx] = siblings[idx + 1];
+      siblings[idx + 1] = temp;
+    } else {
+      return allCourses;
+    }
+
+    const updatedSiblingMap = new Map<string, Course>();
+    siblings.forEach((c, i) => {
+      updatedSiblingMap.set(c.id, { ...c, sortOrder: i });
+    });
+
+    const nextAll = allCourses
+      .map(c => updatedSiblingMap.get(c.id) || c)
+      .sort((a, b) => (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER));
+
+    safeSet(KEYS.COURSES, nextAll);
+    DevPersistence.saveImmediate();
+
+    const changedList = Array.from(updatedSiblingMap.values());
+    syncToFirebase(async () => {
+      const { FirebaseService } = await import('./firebase');
+      for (const crs of changedList) {
+        await FirebaseService.saveCourse(crs);
+      }
+    });
+
+    return nextAll;
+  },
+  moveCourseToGroup(courseId: string, targetGroupName: string): Course | undefined {
+    const cleanGroup = targetGroupName.trim();
+    if (!cleanGroup) return undefined;
+    const allCourses = this.getCourses();
+    const target = allCourses.find(c => c.id === courseId);
+    if (!target) return undefined;
+
+    const targetNorm = cleanGroup.toLowerCase();
+    const destSiblings = allCourses.filter(
+      c => c.id !== courseId && c.instructorId === target.instructorId && (c.courseGroup || '').trim().toLowerCase() === targetNorm
+    );
+    const maxOrder = destSiblings.reduce(
+      (max, c) => (typeof c.sortOrder === 'number' && c.sortOrder > max ? c.sortOrder : max),
+      -1
+    );
+
+    const updatedCourse: Course = {
+      ...target,
+      courseGroup: cleanGroup,
+      sortOrder: maxOrder + 1
+    };
+
+    const nextAll = allCourses.map(c => (c.id === courseId ? updatedCourse : c));
+    safeSet(KEYS.COURSES, nextAll);
+    DevPersistence.saveImmediate();
+
+    syncToFirebase(async () => {
+      const { FirebaseService } = await import('./firebase');
+      await FirebaseService.saveCourse(updatedCourse);
+    });
+
+    return updatedCourse;
   },
   updateCourseTransferSyntax(courseId: string, syntax: string): void {
     const cleanSyntax = syntax.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
