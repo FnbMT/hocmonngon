@@ -180,12 +180,15 @@ export const ClassroomPlayer: React.FC<ClassroomPlayerProps> = ({
   const lessonPdfUrl = isRealDocumentUrl(currentLesson.recipeDocumentUrl);
   const lessonExcelUrl = isRealDocumentUrl(currentLesson.excelCostSheetUrl);
   const hasUploadedDocuments = Boolean(lessonPdfUrl || lessonExcelUrl);
+  const hasRecipeText = Boolean(currentLesson.recipeText && currentLesson.recipeText.trim());
 
   useEffect(() => {
-    if (!hasUploadedDocuments && activeTab === 'docs') {
-      setActiveTab('recipe');
+    if (!hasRecipeText && activeTab === 'recipe') {
+      setActiveTab(hasUploadedDocuments ? 'docs' : 'notes');
+    } else if (!hasUploadedDocuments && activeTab === 'docs') {
+      setActiveTab(hasRecipeText ? 'recipe' : 'notes');
     }
-  }, [hasUploadedDocuments, activeTab, currentLesson.id]);
+  }, [hasRecipeText, hasUploadedDocuments, activeTab, currentLesson.id]);
 
   const isCompleted = completedLessonIds.includes(currentLesson.id);
   const parentChapter = course.chapters.find(chap => chap.lessons.some(l => l.id === currentLesson.id));
@@ -759,14 +762,16 @@ export const ClassroomPlayer: React.FC<ClassroomPlayerProps> = ({
 
           {/* Tabs Navigation */}
           <div className="flex border-b border-stone-800 bg-stone-900 px-4 text-xs font-bold">
-            <button
-              onClick={() => setActiveTab('recipe')}
-              className={`py-3 px-4 border-b-2 transition-colors cursor-pointer ${
-                activeTab === 'recipe' ? 'border-red-600 text-red-500' : 'border-transparent text-stone-400 hover:text-stone-200'
-              }`}
-            >
-              Công thức chi tiết
-            </button>
+            {hasRecipeText && (
+              <button
+                onClick={() => setActiveTab('recipe')}
+                className={`py-3 px-4 border-b-2 transition-colors cursor-pointer ${
+                  activeTab === 'recipe' ? 'border-red-600 text-red-500' : 'border-transparent text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                Công thức chi tiết
+              </button>
+            )}
             {hasUploadedDocuments && (
               <button
                 onClick={() => setActiveTab('docs')}
@@ -797,7 +802,7 @@ export const ClassroomPlayer: React.FC<ClassroomPlayerProps> = ({
 
           {/* Tab Content */}
           <div className="p-6 bg-stone-950 flex-1 text-sm leading-relaxed text-stone-300">
-            {activeTab === 'recipe' && (
+            {activeTab === 'recipe' && hasRecipeText && (
               <div className="space-y-4 max-w-2xl">
                 <div className="flex items-center justify-between pb-1">
                   <h3 className="font-extrabold text-white text-base flex items-center gap-2">
@@ -809,35 +814,9 @@ export const ClassroomPlayer: React.FC<ClassroomPlayerProps> = ({
                   </span>
                 </div>
 
-                {currentLesson.recipeText && currentLesson.recipeText.trim() ? (
-                  <div className="text-stone-300 bg-stone-900 p-4 rounded-xl border border-stone-800 whitespace-pre-line text-xs leading-relaxed font-mono">
-                    {currentLesson.recipeText}
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="p-4 bg-stone-900 rounded-xl border border-stone-800 text-xs text-stone-300 space-y-2.5">
-                      <div className="font-bold text-amber-400 text-sm flex items-center gap-1.5">
-                        <span>📌 Định Lượng & Kỹ Thuật Thao Tác Chuẩn:</span>
-                      </div>
-                      <p>
-                        • <strong>Nguyên liệu chính:</strong> 1kg nguyên liệu tươi chọn loại 1, khử sạch mùi nồng với nước muối loãng và gừng giã dập.
-                      </p>
-                      <p>
-                        • <strong>Gia vị chuẩn gram:</strong> 35g muối tinh sấy, 45ml nước mắm cốt nhĩ 40 độ đạm, 20g đường phèn hoa vàng, 10g tiêu thơm rang dập.
-                      </p>
-                      <p>
-                        • <strong>Nhiệt độ ninh:</strong> Duy trì liên tục ở 90°C - 92°C, hớt bọt nhẹ nhàng trong 20 phút đầu, tuyệt đối không đậy kín vung.
-                      </p>
-                      <p>
-                        • <strong>Túi thơm gia truyền:</strong> Rang thơm hồi quế thảo quả trên chảo gang trước khi thả vào nồi nước dùng ở 45 phút cuối.
-                      </p>
-                    </div>
-
-                    <div className="p-3 bg-red-950/40 rounded-xl border border-red-900/40 text-[11px] text-red-300">
-                      * Lưu ý: Toàn bộ công thức trên đã được chuẩn hóa bởi Bếp Trưởng cho quy mô mở quán kinh doanh. Tuyệt đối không tự ý thay đổi tỷ lệ muối và nước mắm cốt nhĩ.
-                    </div>
-                  </div>
-                )}
+                <div className="text-stone-300 bg-stone-900 p-4 rounded-xl border border-stone-800 whitespace-pre-line text-xs leading-relaxed font-mono">
+                  {currentLesson.recipeText}
+                </div>
               </div>
             )}
 

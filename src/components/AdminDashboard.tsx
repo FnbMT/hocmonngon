@@ -1184,7 +1184,7 @@ service cloud.firestore {
       recipeDocumentName: '',
       excelCostSheetUrl: '',
       excelCostSheetName: '',
-      recipeText: generateLessonRecipeTemplate(title),
+      recipeText: '',
       order: editingChapter.lessons.length + 1
     };
     setEditingChapter({
@@ -1244,7 +1244,7 @@ service cloud.firestore {
       recipeDocumentName: l.recipeDocumentUrl?.trim() ? (l.recipeDocumentName || '') : '',
       excelCostSheetUrl: l.excelCostSheetUrl ? l.excelCostSheetUrl.trim() : '',
       excelCostSheetName: l.excelCostSheetUrl?.trim() ? (l.excelCostSheetName || '') : '',
-      recipeText: l.recipeText ? l.recipeText.trim() : generateLessonRecipeTemplate(l.title),
+      recipeText: l.recipeText ? l.recipeText.trim() : '',
       order: idx + 1
     }));
 
@@ -1670,10 +1670,8 @@ service cloud.firestore {
     // Requirement 3 rule: if chapter is not free, lesson CANNOT be free
     const finalIsFree = chapIsFree ? Boolean(newLessonIsFree) : false;
 
-    // Auto-generate recipe if empty
-    const finalRecipeText = newLessonRecipeText.trim() 
-      ? newLessonRecipeText.trim() 
-      : generateLessonRecipeTemplate(newLessonTitle.trim());
+    // Giữ trống nếu không nhập (không tự động tạo công thức mẫu; để trống sẽ ẩn mục Công thức chi tiết)
+    const finalRecipeText = newLessonRecipeText.trim();
 
     const newLesson: Lesson = {
       id: 'les-' + Date.now(),
@@ -6771,11 +6769,11 @@ service cloud.firestore {
                     rows={4}
                     value={newLessonRecipeText}
                     onChange={(e) => setNewLessonRecipeText(e.target.value)}
-                    placeholder="Ghi chú về định lượng gram, lưu ý khi thao tác... (Bấm nút trên để tự động điền mẫu chuẩn Chef)"
+                    placeholder="Để trống nếu không có công thức, hoặc nhập định lượng gram & lưu ý thực hành..."
                     className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-mono leading-relaxed"
                   />
                   <p className="text-[10px] text-stone-500 mt-1">
-                    Hệ thống sẽ tự động hoàn thiện công thức chuẩn theo tên bài học nếu để trống khi lưu.
+                    Nếu để trống, mục <strong>Công thức chi tiết</strong> sẽ <strong>không hiển thị</strong> trong bài học này.
                   </p>
                 </div>
               </div>
