@@ -31,9 +31,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onPaymentSuccess,
   onNavigate
 }) => {
-  const [name, setName] = useState(currentUser?.name || '');
-  const [phone, setPhone] = useState(currentUser?.phone || '');
-  const [email, setEmail] = useState(currentUser?.email || '');
+  const name = currentUser?.name || '';
+  const phone = currentUser?.phone || '';
+  const email = currentUser?.email || '';
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedMemo, setCopiedMemo] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
@@ -241,63 +241,50 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left Column: Form & VietQR Auto Payment */}
           <div className="lg:col-span-7 space-y-8">
-            {/* Step 1: Student Info */}
+            {/* Step 1: Confirmed Student Info (Read-Only from Logged-In Account) */}
             <div className="bg-white rounded-2xl border border-stone-200 p-6 sm:p-7 shadow-sm space-y-5">
-              <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-red-700 text-white font-black text-xs flex items-center justify-center">
-                  1
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-full bg-red-700 text-white font-black text-xs flex items-center justify-center">
+                    1
+                  </span>
+                  <h2 className="text-lg font-black text-stone-900">
+                    Xác Nhận Thông Tin Học Viên
+                  </h2>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                  <Lock className="w-3 h-3" />
+                  <span>Cố định theo tài khoản đã đăng nhập</span>
                 </span>
-                <h2 className="text-lg font-black text-stone-900">
-                  Thông Tin Học Viên Đăng Ký
-                </h2>
               </div>
 
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Họ và tên học viên <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Ví dụ: Nguyễn Văn A"
-                    className="w-full px-4 py-2.5 text-sm bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:border-red-600 focus:bg-white transition-all font-medium"
-                  />
+              <div className="bg-stone-50 rounded-2xl border border-stone-200 divide-y divide-stone-200/80 text-sm">
+                <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-stone-500">Họ và tên học viên</span>
+                  <span className="font-extrabold text-stone-900 select-none">
+                    {name || '—'}
+                  </span>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Số điện thoại <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="vd: 0912345678"
-                    className="w-full px-4 py-2.5 text-sm bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:border-red-600 focus:bg-white transition-all font-medium"
-                  />
-                  <p className="text-[11px] text-stone-500 mt-1 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                    Số điện thoại dùng để đối soát tự động nội dung chuyển khoản & kích hoạt khóa học
-                  </p>
+                <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-stone-500">Số điện thoại kích hoạt</span>
+                  <span className="font-mono font-extrabold text-stone-900 select-none">
+                    {phone || 'Chưa cập nhật'}
+                  </span>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Địa chỉ Email <span className="text-stone-400 font-normal">(Không bắt buộc)</span>
-                  </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="vd: email@gmail.com"
-                    className="w-full px-4 py-2.5 text-sm bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:border-red-600 focus:bg-white transition-all font-medium"
-                  />
+                <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-stone-500">Địa chỉ Email</span>
+                  <span className="font-medium text-stone-800 select-none">
+                    {email || 'Không cung cấp'}
+                  </span>
                 </div>
               </div>
+
+              <p className="text-[11px] text-stone-500 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  Thông tin học viên được khóa cố định theo tài khoản đang đăng nhập để hệ thống đối soát chuyển khoản và kích hoạt khóa học chính xác 100%.
+                </span>
+              </p>
             </div>
 
             {/* Step 2: Real Automated VietQR Payment */}

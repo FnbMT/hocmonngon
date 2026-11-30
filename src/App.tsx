@@ -95,6 +95,10 @@ export default function App() {
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [checkoutCartCourses, setCheckoutCartCourses] = useState<Course[] | undefined>(undefined);
+  const [pendingCheckout, setPendingCheckout] = useState<{
+    course: Course;
+    cartCourses?: Course[];
+  } | null>(null);
 
   // Catalog filter transfer params
   const [catalogChefId, setCatalogChefId] = useState<string | undefined>(initialNav.chefId);
@@ -337,9 +341,17 @@ export default function App() {
     }
 
     if (view === 'checkout') {
-      if (params?.courseId) {
-        const found = courses.find(c => c.id === params.courseId || c.slug === params.courseId);
-        if (found) setSelectedCourse(found);
+      const target = params?.courseId
+        ? courses.find(c => c.id === params.courseId || c.slug === params.courseId) || selectedCourse
+        : selectedCourse;
+      if (target) {
+        if (!currentUser) {
+          setPendingCheckout({ course: target });
+          setAuthModalOpen(true);
+          showToast('Vui lòng đăng nhập hoặc đăng ký tài khoản để mua khóa học.');
+          return;
+        }
+        setSelectedCourse(target);
       }
       setCurrentView('checkout');
       return;
@@ -539,22 +551,29 @@ export default function App() {
     showToast('Đã xóa toàn bộ khóa học khỏi giỏ hàng.');
   };
 
-  const handleBuyNow = (course: Course) => {
-    setCheckoutCartCourses(undefined);
-    setSelectedCourse(course);
-    syncUrlParams('checkout', { courseId: course.id });
+  const requireAuthAndCheckout = (targetCourse: Course, targetCartCourses?: Course[]) => {
+    if (!currentUser) {
+      setIsCartOpen(false);
+      setPendingCheckout({ course: targetCourse, cartCourses: targetCartCourses });
+      setAuthModalOpen(true);
+      showToast('Vui lòng đăng nhập hoặc đăng ký tài khoản để tiếp tục mua khóa học.');
+      return;
+    }
+    setCheckoutCartCourses(targetCartCourses);
+    setSelectedCourse(targetCourse);
+    setIsCartOpen(false);
+    syncUrlParams('checkout', { courseId: targetCourse.id });
     setCurrentView('checkout');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleBuyNow = (course: Course) => {
+    requireAuthAndCheckout(course, undefined);
+  };
+
   const handleCheckoutCart = () => {
     if (cartCourses.length === 0) return;
-    setCheckoutCartCourses(cartCourses);
-    setSelectedCourse(cartCourses[0]);
-    setIsCartOpen(false);
-    syncUrlParams('checkout');
-    setCurrentView('checkout');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    requireAuthAndCheckout(cartCourses[0], cartCourses);
   };
 
   // Payment Success (from Checkout Page)
@@ -637,6 +656,20 @@ export default function App() {
     if (user.role === 'admin') {
       setAdminSessionVerified(true);
     }
+
+    // Nếu học viên vừa bấm "Mua ngay" trước khi đăng nhập -> chuyển thẳng sang trang thanh toán khóa học đó
+    if (pendingCheckout) {
+      const { course: pendingCourse, cartCourses: pendingCart } = pendingCheckout;
+      setPendingCheckout(null);
+      setCheckoutCartCourses(pendingCart);
+      setSelectedCourse(pendingCourse);
+      syncUrlParams('checkout', { courseId: pendingCourse.id });
+      setCurrentView('checkout');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`Chào ${user.name}! Vui lòng xác nhận thông tin và hoàn tất thanh toán khóa học.`);
+      return;
+    }
+
     if (user.role === 'admin' || user.role === 'instructor') {
       syncUrlParams('admin');
       setCurrentView('admin');
@@ -734,10 +767,7 @@ export default function App() {
               currentUser={currentUser}
               userEnrollment={currentCourseEnrollment}
               onEnroll={() => {
-                setCheckoutCartCourses(undefined);
-                syncUrlParams('checkout', { courseId: selectedCourse.id });
-                setCurrentView('checkout');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                requireAuthAndCheckout(selectedCourse, undefined);
               }}
               onStartTrial={handleStartTrial}
               onOpenPlayer={handleOpenPlayer}
@@ -746,13 +776,48 @@ export default function App() {
           )}
 
           {currentView === 'checkout' && selectedCourse && (
-            <CheckoutPage
-              course={selectedCourse}
-              cartCourses={checkoutCartCourses}
-              currentUser={currentUser}
-              onPaymentSuccess={handlePaymentSuccess}
-              onNavigate={handleNavigate}
-            />
+            currentUser ? (
+              <CheckoutPage
+                course={selectedCourse}
+                cartCourses={checkoutCartCourses}
+                currentUser={currentUser}
+                onPaymentSuccess={handlePaymentSuccess}
+                onNavigate={handleNavigate}
+              />
+            ) : (
+              <div className="min-h-[65vh] flex items-center justify-center p-6">
+                <div className="max-w-md w-full bg-white border border-stone-200 rounded-3xl p-8 text-center shadow-sm space-y-4">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-red-50 text-red-700 flex items-center justify-center text-2xl font-black">
+                    🔐
+                  </div>
+                  <h2 className="text-xl font-black text-stone-900">
+                    Đăng Nhập Để Mua Khóa Học
+                  </h2>
+                  <p className="text-xs text-stone-500 leading-relaxed">
+                    Vui lòng đăng nhập hoặc đăng ký tài khoản thành viên trước khi thanh toán để hệ thống tự động kích hoạt khóa học <strong>{selectedCourse.title}</strong> vào đúng tài khoản của bạn.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingCheckout({ course: selectedCourse, cartCourses: checkoutCartCourses });
+                        setAuthModalOpen(true);
+                      }}
+                      className="px-5 py-2.5 bg-red-700 hover:bg-red-800 text-white text-xs font-extrabold rounded-xl shadow-xs transition-colors cursor-pointer"
+                    >
+                      Đăng Nhập / Đăng Ký Ngay
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('course', { courseId: selectedCourse.id })}
+                      className="px-5 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                    >
+                      Quay Lại Khóa Học
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )
           )}
 
           {currentView === 'trial' && (
@@ -776,9 +841,7 @@ export default function App() {
                 questions={questions}
                 onOpenPlayer={handleOpenPlayer}
                 onUpgradeTrial={(c) => {
-                  setSelectedCourse(c);
-                  syncUrlParams('checkout', { courseId: c.id });
-                  setCurrentView('checkout');
+                  requireAuthAndCheckout(c, undefined);
                 }}
                 onSendQuestion={handleSendQuestion}
                 onNavigate={handleNavigate}
@@ -833,9 +896,7 @@ export default function App() {
               initialLessonId={selectedLessonId}
               onToggleComplete={handleToggleComplete}
               onUpgradePaid={(c) => {
-                setSelectedCourse(c);
-                syncUrlParams('checkout', { courseId: c.id });
-                setCurrentView('checkout');
+                requireAuthAndCheckout(c, undefined);
               }}
               onBack={() => {
                 const backView = currentUser ? 'dashboard' : 'course';
@@ -900,7 +961,10 @@ export default function App() {
       {/* Auth Modal */}
       <AuthModal
         isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setPendingCheckout(null);
+        }}
         onLoginSuccess={handleLoginSuccess}
         students={students}
       />
