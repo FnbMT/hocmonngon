@@ -271,6 +271,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Detailed Course Fields for Student View (Requirement 3)
   const [newCoursePreviewVideoUrl, setNewCoursePreviewVideoUrl] = useState('');
   const [editCoursePreviewVideoUrl, setEditCoursePreviewVideoUrl] = useState(selectedCourseForLessons?.previewVideoUrl || '');
+  const [editCourseDiscountPrice, setEditCourseDiscountPrice] = useState<number>(selectedCourseForLessons?.discountPrice ?? 0);
+  const [editCourseOriginalPrice, setEditCourseOriginalPrice] = useState<number>(selectedCourseForLessons?.originalPrice ?? 0);
   const [newCourseInclusions, setNewCourseInclusions] = useState<string[]>([
     'Video bài học chuẩn Full HD trọn đời',
     'File PDF công thức gram chuẩn cho 50 - 200 bát',
@@ -632,7 +634,7 @@ service cloud.firestore {
     }
   }, [scopedCourses]);
 
-  // Keep newLessonChapterId & editCoursePreviewVideoUrl synced with currently selected course
+  // Keep newLessonChapterId, editCoursePreviewVideoUrl & pricing inputs synced with currently selected course
   useEffect(() => {
     if (selectedCourseForLessons && selectedCourseForLessons.chapters.length > 0) {
       if (!selectedCourseForLessons.chapters.some(c => c.id === newLessonChapterId)) {
@@ -642,6 +644,8 @@ service cloud.firestore {
       setNewLessonChapterId('');
     }
     setEditCoursePreviewVideoUrl(selectedCourseForLessons?.previewVideoUrl || '');
+    setEditCourseDiscountPrice(selectedCourseForLessons?.discountPrice ?? 0);
+    setEditCourseOriginalPrice(selectedCourseForLessons?.originalPrice ?? 0);
   }, [selectedCourseForLessons]);
 
   // Delete Confirmation States
@@ -798,6 +802,41 @@ service cloud.firestore {
     setActionAlert({
       type: 'success',
       message: `Đã thêm nhóm mới "${cleanName}" cho giảng viên ${chef.name}. Bạn có thể chuyển khóa học sang nhóm này ngay bây giờ!`
+    });
+  };
+
+  // Update Course Sale Price & Original Price (Admin: all courses, Instructor: own courses)
+  const handleUpdateCoursePricing = (overrideDiscount?: number, overrideOriginal?: number) => {
+    if (!selectedCourseForLessons) return;
+    if (isInstructor && selectedCourseForLessons.instructorId !== currentInstructorId) {
+      setActionAlert({
+        type: 'error',
+        message: 'Bạn chỉ có quyền chỉnh sửa giá cho các khóa học do mình phụ trách.'
+      });
+      return;
+    }
+
+    const nextDiscount = Math.max(0, Math.round(overrideDiscount ?? editCourseDiscountPrice ?? 0));
+    const nextOriginal = Math.max(0, Math.round(overrideOriginal ?? editCourseOriginalPrice ?? 0));
+
+    const updatedCourse: Course = {
+      ...selectedCourseForLessons,
+      discountPrice: nextDiscount,
+      originalPrice: nextOriginal
+    };
+
+    StorageService.updateCourse(updatedCourse);
+    setSelectedCourseForLessons(updatedCourse);
+    setEditCourseDiscountPrice(nextDiscount);
+    setEditCourseOriginalPrice(nextOriginal);
+    onRefreshData();
+
+    setActionAlert({
+      type: 'success',
+      message:
+        nextDiscount <= 0
+          ? `Đã cập nhật khóa "${updatedCourse.title}" thành MIỄN PHÍ (Giá gốc: ${formatPrice(nextOriginal)}) và đồng bộ lên Trang Chủ!`
+          : `Đã cập nhật giá bán "${updatedCourse.title}": ${formatPrice(nextDiscount)}${nextOriginal > nextDiscount ? ` (Giá gốc: ${formatPrice(nextOriginal)})` : ''} và đồng bộ lên Trang Chủ!`
     });
   };
 
@@ -3177,17 +3216,28 @@ service cloud.firestore {
                                           </div>
                                         )}
 
-                                        <div className="mt-2 pt-1.5 border-t border-stone-100 flex items-center justify-between text-[10px]">
-                                          <span className="font-bold text-red-700 tabular-nums">
-                                            {formatPrice(course.discountPrice)}
-                                          </span>
+                                        <div className="mt-2 pt-1.5 border-t border-stone-100 flex items-center justify-between gap-1 text-[10px]">
+                                          <div className="flex items-baseline gap-1 flex-wrap min-w-0">
+                                            {course.discountPrice <= 0 ? (
+                                              <span className="font-extrabold text-emerald-700">Miễn phí</span>
+                                            ) : (
+                                              <span className="font-bold text-red-700 tabular-nums">
+                                                {formatPrice(course.discountPrice)}
+                                              </span>
+                                            )}
+                                            {course.originalPrice > course.discountPrice && (
+                                              <span className="text-[9.5px] text-stone-400 line-through tabular-nums">
+                                                {formatPrice(course.originalPrice)}
+                                              </span>
+                                            )}
+                                          </div>
                                           {isSelected ? (
-                                            <span className="font-bold text-red-700 flex items-center gap-1">
+                                            <span className="font-bold text-red-700 flex items-center gap-1 shrink-0">
                                               <CheckCircle2 className="w-3 h-3" />
                                               Đang chọn
                                             </span>
                                           ) : (
-                                            <span className="text-stone-400 group-hover:text-stone-700 font-bold">
+                                            <span className="text-stone-400 group-hover:text-stone-700 font-bold shrink-0">
                                               Quản lý bài →
                                             </span>
                                           )}
@@ -3294,8 +3344,20 @@ service cloud.firestore {
                             </label>
                           );
                         })()}
-                        <span className="text-xs text-stone-500">
-                          • Học phí: <span className="font-bold text-stone-800">{formatPrice(selectedCourseForLessons.discountPrice)}</span>
+                        <span className="text-xs text-stone-500 flex items-baseline gap-1.5 flex-wrap">
+                          <span>• Học phí:</span>
+                          {selectedCourseForLessons.discountPrice <= 0 ? (
+                            <span className="font-extrabold text-emerald-700">Miễn phí</span>
+                          ) : (
+                            <span className="font-bold text-red-700 tabular-nums">
+                              {formatPrice(selectedCourseForLessons.discountPrice)}
+                            </span>
+                          )}
+                          {selectedCourseForLessons.originalPrice > selectedCourseForLessons.discountPrice && (
+                            <span className="text-[11px] text-stone-400 line-through tabular-nums">
+                              {formatPrice(selectedCourseForLessons.originalPrice)}
+                            </span>
+                          )}
                         </span>
                       </div>
                       <h3 className="font-black text-stone-900 text-base leading-tight">
@@ -3345,6 +3407,105 @@ service cloud.firestore {
                     </button>
                   </div>
                 </div>
+
+                {/* ĐIỀU CHỈNH GIÁ BÁN ƯU ĐÃI & GIÁ GỐC KHÓA HỌC */}
+                {(!isInstructor || selectedCourseForLessons.instructorId === currentInstructorId) && (
+                  <div className="p-4 bg-gradient-to-br from-emerald-50/60 via-white to-amber-50/40 rounded-2xl border border-emerald-200/80 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-black text-stone-900 text-xs sm:text-sm flex items-center gap-1.5">
+                          <DollarSign className="w-4 h-4 text-emerald-700" />
+                          <span>Chỉnh Sửa Giá Bán & Giá Gốc Khóa Học</span>
+                        </h4>
+                        <p className="text-[11px] text-stone-500">
+                          Cập nhật giá bán ưu đãi và giá gốc (gạch ngang) hiển thị trên Trang Chủ, Danh mục & Trang chi tiết khóa học.
+                        </p>
+                      </div>
+
+                      {/* Xem trước hiển thị giá */}
+                      <div className="flex items-center gap-2 px-3 py-1.5 bg-white rounded-xl border border-stone-200 shrink-0">
+                        <span className="text-[10px] font-bold text-stone-400 uppercase">Xem trước:</span>
+                        {editCourseDiscountPrice <= 0 ? (
+                          <span className="text-xs font-extrabold text-emerald-700">Miễn phí</span>
+                        ) : (
+                          <span className="text-xs font-black text-red-700 tabular-nums">
+                            {formatPrice(editCourseDiscountPrice)}
+                          </span>
+                        )}
+                        {editCourseOriginalPrice > editCourseDiscountPrice && (
+                          <>
+                            <span className="text-[11px] text-stone-400 line-through tabular-nums">
+                              {formatPrice(editCourseOriginalPrice)}
+                            </span>
+                            {editCourseDiscountPrice > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-extrabold tabular-nums">
+                                -{Math.round(((editCourseOriginalPrice - editCourseDiscountPrice) / editCourseOriginalPrice) * 100)}%
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-4 space-y-1">
+                        <label className="block text-[11px] font-bold text-stone-700">
+                          Giá bán ưu đãi (VNĐ)
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={formatVndInput(editCourseDiscountPrice)}
+                            onChange={(e) => setEditCourseDiscountPrice(parseVndInput(e.target.value))}
+                            placeholder="0 (Miễn phí) hoặc VD: 790.000"
+                            className="w-full px-3 py-2 pr-12 bg-white border border-stone-300 rounded-xl text-xs font-bold text-red-700 focus:outline-none focus:border-emerald-600 tabular-nums"
+                          />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-stone-400 pointer-events-none">
+                            VNĐ
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="sm:col-span-4 space-y-1">
+                        <label className="block text-[11px] font-bold text-stone-700">
+                          Giá gốc gạch ngang (VNĐ)
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={formatVndInput(editCourseOriginalPrice)}
+                            onChange={(e) => setEditCourseOriginalPrice(parseVndInput(e.target.value))}
+                            placeholder="VD: 1.500.000"
+                            className="w-full px-3 py-2 pr-12 bg-white border border-stone-300 rounded-xl text-xs font-bold text-stone-700 focus:outline-none focus:border-emerald-600 tabular-nums"
+                          />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-stone-400 pointer-events-none">
+                            VNĐ
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="sm:col-span-4 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateCoursePricing()}
+                          className="flex-1 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-colors whitespace-nowrap"
+                        >
+                          Lưu Giá Khóa Học
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateCoursePricing(0, editCourseOriginalPrice)}
+                          className="px-3 py-2 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 rounded-xl text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
+                          title="Đặt giá bán về 0đ (Miễn phí)"
+                        >
+                          Đặt 0đ
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* DÒNG ĐÁNH GIÁ / HUY HIỆU NỔI BẬT KHÓA HỌC TRÊN TRANG CHỦ (YÊU CẦU THAY ĐỔI HUY HIỆU) */}
                 <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200 space-y-3">

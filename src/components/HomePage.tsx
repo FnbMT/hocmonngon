@@ -394,9 +394,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                                     </h4>
 
                                     <div className="flex items-baseline gap-1.5 flex-wrap">
-                                      <span className="text-[13.5px] font-bold text-[#dc2626] tabular-nums">
-                                        {formatPriceVnd(course.discountPrice)} <span className="underline decoration-1 underline-offset-2">₫</span>
-                                      </span>
+                                      {course.discountPrice <= 0 ? (
+                                        <span className="text-[13.5px] font-extrabold text-emerald-700">
+                                          Miễn phí
+                                        </span>
+                                      ) : (
+                                        <span className="text-[13.5px] font-bold text-[#dc2626] tabular-nums">
+                                          {formatPriceVnd(course.discountPrice)} <span className="underline decoration-1 underline-offset-2">₫</span>
+                                        </span>
+                                      )}
+                                      {course.originalPrice > course.discountPrice && (
+                                        <>
+                                          <span className="text-[11px] text-stone-400 line-through tabular-nums">
+                                            {formatPriceVnd(course.originalPrice)} ₫
+                                          </span>
+                                          {course.discountPrice > 0 && (
+                                            <span className="px-1.5 py-0.5 rounded bg-red-50 text-[#dc2626] text-[10px] font-extrabold tabular-nums">
+                                              -{Math.round(((course.originalPrice - course.discountPrice) / course.originalPrice) * 100)}%
+                                            </span>
+                                          )}
+                                        </>
+                                      )}
                                     </div>
                                   </div>
 

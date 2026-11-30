@@ -70,9 +70,9 @@ export const CourseDetail: React.FC<CourseDetailProps> = ({
 
   const formatPrice = (p: number) => new Intl.NumberFormat('vi-VN').format(p) + 'đ';
 
-  const discountPercent = Math.round(
-    ((course.originalPrice - course.discountPrice) / course.originalPrice) * 100
-  );
+  const discountPercent = course.originalPrice > course.discountPrice && course.originalPrice > 0
+    ? Math.round(((course.originalPrice - course.discountPrice) / course.originalPrice) * 100)
+    : 0;
 
   const isPurchased = userEnrollment?.type === 'paid';
   const isTrialEnrolled = userEnrollment?.type === 'trial';
@@ -229,16 +229,26 @@ export const CourseDetail: React.FC<CourseDetailProps> = ({
             <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xl space-y-6">
               {/* Pricing row */}
               <div className="space-y-1">
-                <div className="flex items-baseline gap-3">
-                  <span className="text-3xl font-black text-red-700">
-                    {formatPrice(course.discountPrice)}
-                  </span>
-                  <span className="text-sm text-stone-400 line-through">
-                    {formatPrice(course.originalPrice)}
-                  </span>
-                  <span className="px-2 py-0.5 bg-red-100 text-red-800 text-xs font-bold rounded">
-                    Giảm {discountPercent}%
-                  </span>
+                <div className="flex items-baseline gap-3 flex-wrap">
+                  {course.discountPrice <= 0 ? (
+                    <span className="text-3xl font-black text-emerald-700">
+                      Miễn phí
+                    </span>
+                  ) : (
+                    <span className="text-3xl font-black text-red-700 tabular-nums">
+                      {formatPrice(course.discountPrice)}
+                    </span>
+                  )}
+                  {course.originalPrice > course.discountPrice && (
+                    <span className="text-sm text-stone-400 line-through tabular-nums">
+                      {formatPrice(course.originalPrice)}
+                    </span>
+                  )}
+                  {discountPercent > 0 && course.discountPrice > 0 && (
+                    <span className="px-2 py-0.5 bg-red-100 text-red-800 text-xs font-bold rounded">
+                      Giảm {discountPercent}%
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] text-stone-500">
                   Đã bao gồm VAT & bộ tài liệu công thức gram chuẩn

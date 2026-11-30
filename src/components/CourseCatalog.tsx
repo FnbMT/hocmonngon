@@ -317,13 +317,28 @@ export const CourseCatalog: React.FC<CourseCatalogProps> = ({
 
                     {/* Pricing & Action Buttons matching Image 11 */}
                     <div className="pt-4 mt-4 border-t border-stone-100">
-                      <div className="flex items-baseline justify-between mb-3">
-                        <span className="text-base font-black text-red-700">
-                          {formatPrice(course.discountPrice)}
-                        </span>
-                        <span className="text-xs text-stone-400 line-through">
-                          {formatPrice(course.originalPrice)}
-                        </span>
+                      <div className="flex items-baseline justify-between gap-2 mb-3">
+                        <div className="flex items-baseline gap-2 flex-wrap">
+                          {course.discountPrice <= 0 ? (
+                            <span className="text-base font-black text-emerald-700">
+                              Miễn phí
+                            </span>
+                          ) : (
+                            <span className="text-base font-black text-red-700 tabular-nums">
+                              {formatPrice(course.discountPrice)}
+                            </span>
+                          )}
+                          {course.originalPrice > course.discountPrice && (
+                            <span className="text-xs text-stone-400 line-through tabular-nums">
+                              {formatPrice(course.originalPrice)}
+                            </span>
+                          )}
+                        </div>
+                        {course.originalPrice > course.discountPrice && course.discountPrice > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-extrabold tabular-nums shrink-0">
+                            -{Math.round(((course.originalPrice - course.discountPrice) / course.originalPrice) * 100)}%
+                          </span>
+                        )}
                       </div>
 
                       <div className="grid grid-cols-2 gap-2">
