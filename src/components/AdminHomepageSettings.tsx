@@ -23,11 +23,15 @@ import {
   Compass,
   Info,
   Link2,
-  X
+  X,
+  Upload,
+  Image as ImageIcon,
+  UtensilsCrossed
 } from 'lucide-react';
 import { HomepageConfig, FaqItem, FooterLinkItem } from '../types';
 import { StorageService, DEFAULT_HOMEPAGE_CONFIG } from '../services/storage';
 import { FirebaseService } from '../services/firebase';
+import { compressLogoImage, formatFileSize } from '../utils/imageCompressor';
 
 interface AdminHomepageSettingsProps {
   onNavigateHome?: () => void;
@@ -42,6 +46,43 @@ export const AdminHomepageSettings: React.FC<AdminHomepageSettingsProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<'hero' | 'trial' | 'faq' | 'footer'>('hero');
   const [isSaved, setIsSaved] = useState(false);
   const skipNextRemoteSyncRef = useRef(false);
+  const logoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [logoCompressing, setLogoCompressing] = useState(false);
+  const [logoCompressionStats, setLogoCompressionStats] = useState<{
+    originalSize: number;
+    compressedSize: number;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  const handleUploadLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WebP, SVG).');
+      return;
+    }
+    setLogoCompressing(true);
+    try {
+      const result = await compressLogoImage(file, 256, 0.85);
+      setConfig(prev => ({
+        ...prev,
+        header: { ...prev.header, logoUrl: result.dataUrl }
+      }));
+      setLogoCompressionStats({
+        originalSize: result.originalSize,
+        compressedSize: result.compressedSize,
+        width: result.width,
+        height: result.height
+      });
+      showToast(`Đã tải & nén logo tối ưu (${formatFileSize(result.originalSize)} → ${formatFileSize(result.compressedSize)})! Nhớ bấm Lưu để đồng bộ.`);
+    } catch {
+      showToast('Không thể đọc hoặc nén ảnh logo này. Vui lòng thử ảnh khác.');
+    } finally {
+      setLogoCompressing(false);
+      if (logoFileInputRef.current) logoFileInputRef.current.value = '';
+    }
+  };
 
   useEffect(() => {
     const handleRemoteHomepageUpdate = () => {
@@ -633,28 +674,91 @@ export const AdminHomepageSettings: React.FC<AdminHomepageSettingsProps> = ({
                     className="w-full p-2.5 bg-white border border-stone-200 rounded-xl font-bold text-red-700"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Ảnh Logo Thương Hiệu (URL ảnh — Tùy chọn)
+                <div className="sm:col-span-2 space-y-2.5 pt-1">
+                  <label className="block font-bold text-stone-700">
+                    Ảnh Logo Thương Hiệu <span className="text-stone-400 font-normal">(Tự động nén & giữ nền trong suốt)</span>
                   </label>
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      type="text"
-                      value={config.header.logoUrl || ''}
-                      onChange={(e) => setConfig(prev => ({
-                        ...prev,
-                        header: { ...prev.header, logoUrl: e.target.value }
-                      }))}
-                      placeholder="Để trống để dùng biểu tượng mặc định, hoặc dán link ảnh logo (PNG/JPG/SVG)..."
-                      className="flex-1 p-2.5 bg-white border border-stone-200 rounded-xl text-xs"
-                    />
-                    {config.header.logoUrl?.trim() && (
-                      <img
-                        src={config.header.logoUrl}
-                        alt="Logo preview"
-                        className="w-10 h-10 rounded-xl object-cover border border-stone-200 bg-white shrink-0"
-                      />
-                    )}
+
+                  <input
+                    ref={logoFileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    onChange={handleUploadLogoFile}
+                    className="hidden"
+                  />
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-white border border-stone-200 rounded-xl">
+                    {/* Xem trước Logo + Tên thương hiệu như ngoài Header */}
+                    <div className="flex items-center gap-3 min-w-0">
+                      {config.header.logoUrl?.trim() ? (
+                        <img
+                          src={config.header.logoUrl}
+                          alt="Xem trước Logo"
+                          className="w-12 h-12 rounded-xl object-contain border border-stone-200 bg-stone-50 p-1 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-xl bg-red-700 flex items-center justify-center text-white shadow-xs shrink-0">
+                          <UtensilsCrossed className="w-5 h-5" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-black text-red-700 truncate font-serif-heading">
+                          {config.header.brandName || 'Học Món Ngon'}
+                        </p>
+                        <p className="text-[10px] uppercase tracking-wider font-semibold text-stone-500 truncate">
+                          {config.header.brandSubtitle || 'Bếp Trưởng Đào Tạo'}
+                        </p>
+                        {logoCompressionStats ? (
+                          <p className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                            ✓ Đã nén chuẩn web: {formatFileSize(logoCompressionStats.originalSize)} → {formatFileSize(logoCompressionStats.compressedSize)} ({logoCompressionStats.width}×{logoCompressionStats.height}px)
+                          </p>
+                        ) : (
+                          <p className="text-[10px] text-stone-400 mt-0.5">
+                            {config.header.logoUrl?.trim() ? 'Đang dùng ảnh logo tùy chỉnh' : 'Đang dùng biểu tượng mặc định'}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Nút tải ảnh & Xóa logo */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={logoCompressing}
+                        onClick={() => logoFileInputRef.current?.click()}
+                        className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 disabled:bg-stone-400 text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {logoCompressing ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>Đang nén...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{config.header.logoUrl?.trim() ? 'Đổi ảnh Logo' : 'Tải ảnh Logo'}</span>
+                          </>
+                        )}
+                      </button>
+
+                      {config.header.logoUrl?.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfig(prev => ({
+                              ...prev,
+                              header: { ...prev.header, logoUrl: '' }
+                            }));
+                            setLogoCompressionStats(null);
+                            showToast('Đã gỡ logo tùy chỉnh (dùng biểu tượng mặc định). Bấm Lưu để áp dụng.');
+                          }}
+                          className="p-2 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl border border-red-200 transition-colors cursor-pointer"
+                          title="Xóa ảnh logo (Quay về mặc định)"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -868,6 +972,36 @@ export const AdminHomepageSettings: React.FC<AdminHomepageSettingsProps> = ({
               <span className="text-[10px] bg-red-100 text-red-800 font-bold px-2 py-0.5 rounded">
                 Live Preview
               </span>
+            </div>
+
+            {/* Live Mini Header Bar Preview */}
+            <div className="flex items-center justify-between px-3.5 py-2.5 bg-white rounded-2xl border border-stone-200 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                {config.header.logoUrl?.trim() ? (
+                  <img
+                    src={config.header.logoUrl}
+                    alt="Header Logo Preview"
+                    className="w-8 h-8 rounded-lg object-contain border border-stone-200 bg-stone-50 p-0.5 shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-lg bg-red-700 flex items-center justify-center text-white shrink-0">
+                    <UtensilsCrossed className="w-4 h-4" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-red-700 leading-tight truncate font-serif-heading">
+                    {config.header.brandName || 'Học Món Ngon'}
+                  </p>
+                  <p className="text-[9px] uppercase tracking-wider font-semibold text-stone-500 truncate">
+                    {config.header.brandSubtitle || 'Bếp Trưởng Đào Tạo'}
+                  </p>
+                </div>
+              </div>
+              {config.header.hotline && (
+                <span className="text-[10px] font-bold text-stone-600 bg-stone-100 px-2 py-1 rounded-lg shrink-0">
+                  📞 {config.header.hotline}
+                </span>
+              )}
             </div>
 
             <div className="p-5 bg-stone-50 rounded-2xl border border-stone-200 space-y-4">

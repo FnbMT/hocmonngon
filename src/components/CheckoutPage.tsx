@@ -228,7 +228,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               <img
                 src={homeConfig.header.logoUrl}
                 alt={brandName}
-                className="w-8 h-8 rounded-lg object-cover border border-stone-200"
+                className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 border border-stone-200"
               />
             ) : (
               <span className="text-xl">🍴</span>

@@ -73,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
               <img
                 src={homeConfig.header.logoUrl}
                 alt={homeConfig.header.brandName || 'Logo'}
-                className="w-10 h-10 rounded-xl object-cover border border-stone-200 shadow-xs group-hover:scale-105 transition-transform"
+                className="w-10 h-10 rounded-xl object-contain bg-white p-0.5 border border-stone-200 shadow-xs group-hover:scale-105 transition-transform"
               />
             ) : (
               <div className="w-10 h-10 rounded-xl bg-red-700 flex items-center justify-center text-white shadow-md shadow-red-700/20 group-hover:scale-105 transition-transform">

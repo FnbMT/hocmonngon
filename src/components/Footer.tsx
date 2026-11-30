@@ -54,7 +54,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, homepageConfig }) =>
                 <img
                   src={homeConfig.header.logoUrl}
                   alt={footer.brandName || 'Logo'}
-                  className="w-9 h-9 rounded-xl object-cover border border-stone-700"
+                  className="w-9 h-9 rounded-xl object-contain bg-white/10 p-0.5 border border-stone-700"
                 />
               ) : (
                 <div className="w-9 h-9 rounded-xl bg-red-600 flex items-center justify-center text-white">
