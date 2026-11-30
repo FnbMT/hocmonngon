@@ -69,9 +69,17 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => onNavigate('home')} 
             className="flex items-center gap-2.5 cursor-pointer group select-none"
           >
-            <div className="w-10 h-10 rounded-xl bg-red-700 flex items-center justify-center text-white shadow-md shadow-red-700/20 group-hover:scale-105 transition-transform">
-              <UtensilsCrossed className="w-5 h-5" />
-            </div>
+            {homeConfig.header.logoUrl?.trim() ? (
+              <img
+                src={homeConfig.header.logoUrl}
+                alt={homeConfig.header.brandName || 'Logo'}
+                className="w-10 h-10 rounded-xl object-cover border border-stone-200 shadow-xs group-hover:scale-105 transition-transform"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-red-700 flex items-center justify-center text-white shadow-md shadow-red-700/20 group-hover:scale-105 transition-transform">
+                <UtensilsCrossed className="w-5 h-5" />
+              </div>
+            )}
             <div>
               <span className="text-2xl font-black tracking-tight text-red-700 font-serif-heading">
                 {homeConfig.header.brandName || 'Học Món Ngon'}

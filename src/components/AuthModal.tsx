@@ -5,7 +5,7 @@ import {
   EyeOff, 
   ArrowRight
 } from 'lucide-react';
-import { Student } from '../types';
+import { Student, HomepageConfig } from '../types';
 import { StorageService } from '../services/storage';
 import { AuthService } from '../services/authService';
 import { hashPassword, isHashedPassword, verifyPassword } from '../utils/passwordHash';
@@ -15,14 +15,17 @@ interface AuthModalProps {
   onClose: () => void;
   onLoginSuccess: (user: Student) => void;
   students: Student[];
+  homepageConfig?: HomepageConfig;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   onLoginSuccess,
-  students
+  students,
+  homepageConfig
 }) => {
+  const homeConfig = homepageConfig || StorageService.getHomepageConfig();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [identifier, setIdentifier] = useState('');
   const [registerPhone, setRegisterPhone] = useState('');
@@ -207,33 +210,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <X className="w-5 h-5" />
         </button>
 
-        {/* Left Side: Brand Visual Banner matching Image 7 */}
+        {/* Left Side: Brand Visual Banner synced with Admin HomepageConfig */}
         <div className="hidden md:flex md:col-span-5 relative bg-stone-900 text-white flex-col justify-between p-8 overflow-hidden">
           <img
             src="https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=800&q=80"
-            alt="Đầu bếp Học Món Ngon"
+            alt={`Đầu bếp ${homeConfig.header.brandName}`}
             className="absolute inset-0 w-full h-full object-cover opacity-35"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/60 to-transparent" />
 
-          {/* Top badges matching Image 7 */}
+          {/* Top badges */}
           <div className="relative z-10 space-y-2">
             <span className="inline-block px-3 py-1 rounded-full bg-red-700 text-white text-[10px] font-black uppercase tracking-wider">
-              NỀN TẢNG HỌC NẤU ĂN #1
+              {homeConfig.hero.topBadge || 'Học viện ẩm thực hàng đầu Việt Nam'}
             </span>
             <div className="flex items-center gap-1 text-xs text-amber-400 font-bold">
-              <span>★ 4.9 / 5.0</span>
-              <span className="text-stone-300">(12K+ đánh giá)</span>
+              <span>★ {homeConfig.hero.stats.ratingValue || '4.9'} / 5.0</span>
+              <span className="text-stone-300">({homeConfig.hero.stats.ratingLabel || 'Đánh giá trung bình'})</span>
             </div>
           </div>
 
-          {/* Bottom quote matching Image 7 */}
+          {/* Bottom quote */}
           <div className="relative z-10 space-y-4">
             <h3 className="text-2xl font-black leading-snug tracking-tight">
-              Học Nấu Ăn Không Chỉ Là Công Thức, Đó Là Đam Mê & Nghệ Thuật
+              {homeConfig.hero.title || 'Học nấu món ngon cùng những Đầu Bếp bạn tin tưởng'}
             </h3>
-            <p className="text-xs text-stone-300 leading-relaxed">
-              Truy cập không giới hạn vào các khóa học thực chiến từ những bếp trưởng hàng đầu Việt Nam.
+            <p className="text-xs text-stone-300 leading-relaxed line-clamp-3">
+              {homeConfig.hero.subtitle || 'Truy cập không giới hạn vào các khóa học thực chiến từ những bếp trưởng hàng đầu Việt Nam.'}
             </p>
 
             <div className="p-3 bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 flex items-center gap-3">
@@ -243,8 +246,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <img className="w-7 h-7 rounded-full border-2 border-stone-900 object-cover" src="https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=80&q=80" alt="Học viên" />
               </div>
               <div className="text-[10px] text-stone-200 font-semibold leading-tight">
-                <p>Hơn 28,000+ học viên đang học mỗi ngày</p>
-                <p className="text-amber-300">Hỗ trợ giải đáp công thức trực tiếp 1-1</p>
+                <p>{homeConfig.hero.stats.studentsCount || '15,000+'} {homeConfig.hero.stats.studentsLabel || 'Học viên tin tưởng'}</p>
+                <p className="text-amber-300">{homeConfig.header.brandName} — {homeConfig.header.brandSubtitle}</p>
               </div>
             </div>
           </div>

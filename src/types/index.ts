@@ -226,6 +226,7 @@ export interface HomepageConfig {
     brandName: string;
     brandSubtitle: string;
     hotline: string;
+    logoUrl?: string;
   };
   hero: {
     topBadge: string;

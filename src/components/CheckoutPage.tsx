@@ -12,14 +12,16 @@ import {
   Radio
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { Course, Student, PaymentBankConfig } from '../types';
+import { Course, Student, PaymentBankConfig, HomepageConfig } from '../types';
 import { PaymentService } from '../services/paymentService';
 import { FirebaseService } from '../services/firebase';
+import { StorageService } from '../services/storage';
 
 interface CheckoutPageProps {
   course: Course;
   cartCourses?: Course[];
   currentUser: Student | null;
+  homepageConfig?: HomepageConfig;
   onPaymentSuccess: (studentData: { name: string; phone: string; email: string }, purchasedCourses?: Course[]) => void;
   onNavigate: (view: string) => void;
 }
@@ -28,9 +30,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   course,
   cartCourses,
   currentUser,
+  homepageConfig,
   onPaymentSuccess,
   onNavigate
 }) => {
+  const homeConfig = homepageConfig || StorageService.getHomepageConfig();
+  const brandName = homeConfig.header.brandName || 'Học Món Ngon';
+  const hotline = homeConfig.header.hotline || homeConfig.footer.hotline || '0988 409 798';
   const name = currentUser?.name || '';
   const phone = currentUser?.phone || '';
   const email = currentUser?.email || '';
@@ -218,19 +224,27 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             onClick={() => onNavigate('home')}
             className="flex items-center gap-2 cursor-pointer font-serif-heading font-black text-xl text-red-700"
           >
-            <span className="text-xl">🍴</span>
-            <span>Học Món Ngon</span>
+            {homeConfig.header.logoUrl?.trim() ? (
+              <img
+                src={homeConfig.header.logoUrl}
+                alt={brandName}
+                className="w-8 h-8 rounded-lg object-cover border border-stone-200"
+              />
+            ) : (
+              <span className="text-xl">🍴</span>
+            )}
+            <span>{brandName}</span>
           </div>
 
           <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Đăng ký & Kích hoạt tự động 24/7</span>
+            <span>{homeConfig.footer.securityBadge || 'Đăng ký & Kích hoạt tự động 24/7'}</span>
           </div>
 
           <div className="hidden sm:flex items-center gap-1 text-xs font-semibold text-stone-600">
             <Phone className="w-3.5 h-3.5 text-red-600" />
             <span>
-              Hotline: <strong className="text-stone-900">0988 409 798</strong>
+              Hotline: <strong className="text-stone-900">{hotline}</strong>
             </span>
           </div>
         </div>
@@ -558,11 +572,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       {/* Footer */}
       <footer className="bg-stone-100 border-t border-stone-200 py-6 text-xs text-stone-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>© 2026 Học Món Ngon. All rights reserved. Secure 256-bit SSL Encrypted Checkout.</p>
+          <p>{homeConfig.footer.copyrightText || `© 2026 ${brandName}. Tất cả các quyền được bảo lưu.`}</p>
           <div className="flex items-center gap-6">
-            <a href="#" className="hover:underline">Chính sách bảo mật</a>
-            <a href="#" className="hover:underline">Điều khoản dịch vụ</a>
-            <a href="#" className="hover:underline">Hỗ trợ học viên</a>
+            {(homeConfig.footer.bottomLinks || [
+              { label: 'Chính sách bảo mật', url: '#' },
+              { label: 'Điều khoản dịch vụ', url: '#' },
+              { label: 'Hỗ trợ học viên', url: '#' }
+            ]).map((link, idx) => (
+              <span key={idx} className="hover:underline cursor-default">{link.label}</span>
+            ))}
           </div>
         </div>
       </footer>

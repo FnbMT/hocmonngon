@@ -341,7 +341,7 @@ export const TrialRegistration: React.FC<TrialRegistrationProps> = ({
                     className="mt-0.5 rounded text-red-700 focus:ring-red-600 cursor-pointer"
                   />
                   <span>
-                    Tôi đồng ý nhận thông tin tài khoản học thử và các chương trình ưu đãi từ Học Món Ngon qua Zalo/Email.
+                    Tôi đồng ý nhận thông tin tài khoản học thử và các chương trình ưu đãi từ {StorageService.getHomepageConfig().header.brandName || 'Học Món Ngon'} qua Zalo/Email.
                   </span>
                 </label>
 

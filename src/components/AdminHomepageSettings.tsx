@@ -622,7 +622,7 @@ export const AdminHomepageSettings: React.FC<AdminHomepageSettingsProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-bold text-stone-700 mb-1">Hotline hiển thị Header</label>
+                  <label className="block font-bold text-stone-700 mb-1">Hotline hiển thị Header & Trang thanh toán</label>
                   <input
                     type="text"
                     value={config.header.hotline}
@@ -632,6 +632,30 @@ export const AdminHomepageSettings: React.FC<AdminHomepageSettingsProps> = ({
                     }))}
                     className="w-full p-2.5 bg-white border border-stone-200 rounded-xl font-bold text-red-700"
                   />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-stone-700 mb-1">
+                    Ảnh Logo Thương Hiệu (URL ảnh — Tùy chọn)
+                  </label>
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="text"
+                      value={config.header.logoUrl || ''}
+                      onChange={(e) => setConfig(prev => ({
+                        ...prev,
+                        header: { ...prev.header, logoUrl: e.target.value }
+                      }))}
+                      placeholder="Để trống để dùng biểu tượng mặc định, hoặc dán link ảnh logo (PNG/JPG/SVG)..."
+                      className="flex-1 p-2.5 bg-white border border-stone-200 rounded-xl text-xs"
+                    />
+                    {config.header.logoUrl?.trim() && (
+                      <img
+                        src={config.header.logoUrl}
+                        alt="Logo preview"
+                        className="w-10 h-10 rounded-xl object-cover border border-stone-200 bg-white shrink-0"
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
 

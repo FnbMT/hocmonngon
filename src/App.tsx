@@ -65,6 +65,13 @@ export default function App() {
   const [questions, setQuestions] = useState<ChefQuestion[]>(StorageService.getQuestions());
   const [homepageConfig, setHomepageConfig] = useState<HomepageConfig>(() => StorageService.getHomepageConfig());
 
+  // Đồng bộ tiêu đề tab trình duyệt (document.title) theo cài đặt giao diện Admin
+  useEffect(() => {
+    const brand = homepageConfig.header.brandName || 'Học Món Ngon';
+    const sub = homepageConfig.header.brandSubtitle || 'Bếp Trưởng Đào Tạo';
+    document.title = `${brand} — ${sub}`;
+  }, [homepageConfig.header.brandName, homepageConfig.header.brandSubtitle]);
+
   const initialNav = getInitialNavState();
 
   // Navigation State
@@ -781,6 +788,7 @@ export default function App() {
                 course={selectedCourse}
                 cartCourses={checkoutCartCourses}
                 currentUser={currentUser}
+                homepageConfig={homepageConfig}
                 onPaymentSuccess={handlePaymentSuccess}
                 onNavigate={handleNavigate}
               />
@@ -967,6 +975,7 @@ export default function App() {
         }}
         onLoginSuccess={handleLoginSuccess}
         students={students}
+        homepageConfig={homepageConfig}
       />
 
       {/* Giỏ hàng thanh toán nhiều khóa học */}

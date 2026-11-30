@@ -159,7 +159,7 @@ export const CourseDetail: React.FC<CourseDetailProps> = ({
                   {/* Header overlay text */}
                   <div className="absolute top-4 left-5 right-5 flex items-center justify-between">
                     <span className="text-white text-xs sm:text-sm font-bold bg-black/50 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/10">
-                      Học Món Ngon - Giới Thiệu Khóa Học {course.title.split(' - ')[0]}
+                      {StorageService.getHomepageConfig().header.brandName || 'Học Món Ngon'} - Giới Thiệu Khóa Học {course.title.split(' - ')[0]}
                     </span>
                     <span className="hidden sm:inline-block text-[11px] font-bold text-amber-400 bg-black/60 px-2.5 py-1 rounded">
                       Video giới thiệu
@@ -299,7 +299,7 @@ export const CourseDetail: React.FC<CourseDetailProps> = ({
               <div className="bg-stone-50 rounded-xl p-3 flex items-center gap-3 border border-stone-200">
                 <ShieldCheck className="w-8 h-8 text-emerald-600 shrink-0" />
                 <p className="text-[11px] text-stone-600 leading-tight">
-                  Kích hoạt tự động ngay sau khi chuyển khoản. Hỗ trợ 24/7 qua Hotline 1900 8888.
+                  Kích hoạt tự động ngay sau khi chuyển khoản. Hỗ trợ 24/7 qua Hotline {StorageService.getHomepageConfig().header.hotline || StorageService.getHomepageConfig().footer.hotline || '0988 409 798'}.
                 </p>
               </div>
             </div>

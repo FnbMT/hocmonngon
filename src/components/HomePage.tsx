@@ -250,7 +250,9 @@ export const HomePage: React.FC<HomePageProps> = ({
               ) : (
                 <div className="max-w-md mx-auto p-8 bg-white rounded-3xl border border-stone-200 text-center space-y-4">
                   <ChefHat className="w-12 h-12 text-red-700 mx-auto" />
-                  <h3 className="font-bold text-stone-800 text-base">Đội ngũ giảng viên Học Món Ngon</h3>
+                  <h3 className="font-bold text-stone-800 text-base">
+                    Đội ngũ giảng viên {homeConfig.header.brandName || 'Học Món Ngon'}
+                  </h3>
                   <p className="text-xs text-stone-500">Các Bếp trưởng kinh nghiệm thực chiến sẵn sàng chia sẻ bí quyết nấu ăn chuẩn vị.</p>
                 </div>
               )}
@@ -571,7 +573,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
 
             <p className="text-[11px] text-stone-500 text-center">
-              Bằng việc đăng ký, bạn đồng ý với các điều khoản dịch vụ và chính sách bảo mật của Học Món Ngon.
+              Bằng việc đăng ký, bạn đồng ý với các điều khoản dịch vụ và chính sách bảo mật của {homeConfig.header.brandName || 'Học Món Ngon'}.
             </p>
           </form>
         </div>

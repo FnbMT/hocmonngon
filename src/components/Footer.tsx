@@ -50,11 +50,19 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, homepageConfig }) =>
           {/* Brand Info */}
           <div className="lg:col-span-2 space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-red-600 flex items-center justify-center text-white">
-                <UtensilsCrossed className="w-5 h-5" />
-              </div>
+              {homeConfig.header.logoUrl?.trim() ? (
+                <img
+                  src={homeConfig.header.logoUrl}
+                  alt={footer.brandName || 'Logo'}
+                  className="w-9 h-9 rounded-xl object-cover border border-stone-700"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-xl bg-red-600 flex items-center justify-center text-white">
+                  <UtensilsCrossed className="w-5 h-5" />
+                </div>
+              )}
               <span className="text-2xl font-black tracking-tight text-white font-serif-heading">
-                {footer.brandName || 'Học Món Ngon'}
+                {footer.brandName || homeConfig.header.brandName || 'Học Món Ngon'}
               </span>
             </div>
             <p className="text-sm text-stone-400 max-w-sm leading-relaxed">
@@ -74,9 +82,21 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, homepageConfig }) =>
                 target="_blank" 
                 rel="noopener noreferrer" 
                 className="w-9 h-9 rounded-full bg-stone-800 hover:bg-red-600 text-white flex items-center justify-center transition-colors"
+                title="YouTube"
               >
                 <Youtube className="w-4 h-4" />
               </a>
+              {footer.zaloUrl && footer.zaloUrl.trim() && footer.zaloUrl.trim() !== '#' && (
+                <a
+                  href={footer.zaloUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-9 px-3 rounded-full bg-stone-800 hover:bg-blue-600 text-white text-xs font-black flex items-center justify-center transition-colors"
+                  title="Hỗ trợ qua Zalo"
+                >
+                  Zalo
+                </a>
+              )}
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-800/80 text-xs text-stone-400">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
                 <span>{footer.securityBadge || 'Bảo mật SSL 256-bit'}</span>
