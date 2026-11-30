@@ -908,14 +908,10 @@ export const StorageService = {
     const updatedEnrollments = allEnrollments.filter(e => !idsToDelete.has(e.id));
     safeSet(KEYS.ENROLLMENTS, updatedEnrollments);
 
-    // 3. Reset currentUser if they were deleted
+    // 3. Reset currentUser if they were deleted (never auto-login as another student)
     const currentUser = safeGet<Student | null>(KEYS.CURRENT_USER, null);
     if (currentUser && currentUser.id === id) {
-      if (updatedStudents.length > 0) {
-        safeSet(KEYS.CURRENT_USER, updatedStudents[0]);
-      } else {
-        localStorage.removeItem(KEYS.CURRENT_USER);
-      }
+      localStorage.removeItem(KEYS.CURRENT_USER);
     }
 
     // 4. Update DevPersistence disk state immediately so it never restores deleted student
@@ -1017,11 +1013,19 @@ export const StorageService = {
     });
   },
 
-  // Current User
-  getCurrentUser(): Student {
-    // Default to Minh Hoàng as seen in screenshots
-    const defaultUser = INITIAL_STUDENTS[0];
-    const user = safeGet<Student>(KEYS.CURRENT_USER, defaultUser);
+  // Current User (Mặc định chưa đăng nhập = null; không bao giờ tự động đăng nhập tài khoản mẫu)
+  getCurrentUser(): Student | null {
+    const user = safeGet<Student | null>(KEYS.CURRENT_USER, null);
+    if (!user || !user.id || user.id === 'student-minh-hoang') {
+      if (user?.id === 'student-minh-hoang') {
+        try {
+          localStorage.removeItem(KEYS.CURRENT_USER);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return null;
+    }
     return {
       ...user,
       avatar: (user.avatar && user.avatar.trim()) ? user.avatar : 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80'
@@ -1282,7 +1286,7 @@ export const StorageService = {
     safeSet(KEYS.STUDENTS, INITIAL_STUDENTS);
     safeSet(KEYS.ENROLLMENTS, INITIAL_ENROLLMENTS);
     safeSet(KEYS.QUESTIONS, INITIAL_QUESTIONS);
-    safeSet(KEYS.CURRENT_USER, INITIAL_STUDENTS[0]);
+    localStorage.removeItem(KEYS.CURRENT_USER);
     window.dispatchEvent(new Event('storage_data_updated'));
     window.dispatchEvent(new Event('homepage_config_updated'));
     window.dispatchEvent(new Event('payment_config_updated'));

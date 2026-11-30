@@ -614,11 +614,15 @@ export default function App() {
 
   // Send question to Chef
   const handleSendQuestion = (chefName: string, question: string) => {
-    const student = currentUser || students[0];
+    if (!currentUser) {
+      setAuthModalOpen(true);
+      showToast('Vui lòng đăng nhập để gửi câu hỏi tới Bếp trưởng.');
+      return;
+    }
     StorageService.addQuestion({
-      studentId: student.id,
-      studentName: student.name,
-      studentPhone: student.phone,
+      studentId: currentUser.id,
+      studentName: currentUser.name,
+      studentPhone: currentUser.phone,
       chefName,
       question
     });
@@ -764,26 +768,67 @@ export default function App() {
           )}
 
           {currentView === 'dashboard' && (
-            <StudentDashboard
-              currentUser={currentUser || students[0]}
-              enrollments={StorageService.getStudentEnrollments(currentUser?.id || students[0].id)}
-              courses={courses}
-              questions={questions}
-              onOpenPlayer={handleOpenPlayer}
-              onUpgradeTrial={(c) => {
-                setSelectedCourse(c);
-                syncUrlParams('checkout', { courseId: c.id });
-                setCurrentView('checkout');
-              }}
-              onSendQuestion={handleSendQuestion}
-              onNavigate={handleNavigate}
-            />
+            currentUser ? (
+              <StudentDashboard
+                currentUser={currentUser}
+                enrollments={StorageService.getStudentEnrollments(currentUser.id)}
+                courses={courses}
+                questions={questions}
+                onOpenPlayer={handleOpenPlayer}
+                onUpgradeTrial={(c) => {
+                  setSelectedCourse(c);
+                  syncUrlParams('checkout', { courseId: c.id });
+                  setCurrentView('checkout');
+                }}
+                onSendQuestion={handleSendQuestion}
+                onNavigate={handleNavigate}
+              />
+            ) : (
+              <div className="min-h-[65vh] flex items-center justify-center p-6">
+                <div className="max-w-md w-full bg-white border border-stone-200 rounded-3xl p-8 text-center shadow-sm space-y-4">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-red-50 text-red-700 flex items-center justify-center text-2xl font-black">
+                    🎓
+                  </div>
+                  <h2 className="text-xl font-black text-stone-900">
+                    Đăng Nhập Để Xem Khóa Học Của Bạn
+                  </h2>
+                  <p className="text-xs text-stone-500 leading-relaxed">
+                    Vui lòng đăng nhập hoặc đăng ký tài khoản thành viên để theo dõi tiến độ học tập và mở khóa các bài giảng của bạn.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setAuthModalOpen(true)}
+                      className="px-5 py-2.5 bg-red-700 hover:bg-red-800 text-white text-xs font-extrabold rounded-xl shadow-xs transition-colors cursor-pointer"
+                    >
+                      Đăng Nhập / Đăng Ký
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('catalog')}
+                      className="px-5 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                    >
+                      Khám Phá Khóa Học
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )
           )}
 
           {currentView === 'classroom' && selectedCourse && (
             <ClassroomPlayer
               course={selectedCourse}
-              currentUser={currentUser || students[0]}
+              currentUser={
+                currentUser || {
+                  id: 'guest-visitor',
+                  name: 'Khách tham quan',
+                  email: '',
+                  phone: '',
+                  role: 'student',
+                  registeredAt: ''
+                }
+              }
               enrollment={currentCourseEnrollment}
               initialLessonId={selectedLessonId}
               onToggleComplete={handleToggleComplete}

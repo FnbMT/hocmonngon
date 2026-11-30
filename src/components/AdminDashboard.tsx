@@ -62,8 +62,10 @@ import { PaymentService } from '../services/paymentService';
 import { compressImage, formatFileSize } from '../utils/imageCompressor';
 import { toYouTubeEmbedUrl, extractYouTubeId, DEFAULT_YOUTUBE_ID } from '../utils/youtube';
 import { hashPassword } from '../utils/passwordHash';
+import { formatVndInput, parseVndInput } from '../utils/currency';
 import { AdminPaymentSettings } from './AdminPaymentSettings';
 import { AdminHomepageSettings } from './AdminHomepageSettings';
+import { AdminRevenueTab } from './AdminRevenueTab';
 
 interface AdminDashboardProps {
   students: Student[];
@@ -173,7 +175,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       .reduce((sum, e) => sum + (e.pricePaid || 0), 0);
   }, [scopedEnrollments]);
 
-  const [activeTab, setActiveTab] = useState<'students' | 'instructors' | 'courses' | 'homepage' | 'payment' | 'firebase'>(
+  const [activeTab, setActiveTab] = useState<'students' | 'instructors' | 'courses' | 'revenue' | 'homepage' | 'payment' | 'firebase'>(
     isInstructor ? 'courses' : 'students'
   );
 
@@ -1980,7 +1982,14 @@ service cloud.firestore {
             </p>
           </div>
 
-          <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs space-y-1">
+          <div
+            onClick={() => {
+              if (!isInstructor) setActiveTab('revenue');
+            }}
+            className={`bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs space-y-1 transition-all ${
+              !isInstructor ? 'cursor-pointer hover:border-emerald-400 hover:shadow-md' : ''
+            }`}
+          >
             <p className="text-xs text-stone-500 font-semibold">
               {isInstructor ? 'Doanh thu các khóa của tôi' : 'Doanh thu thanh toán'}
             </p>
@@ -1988,7 +1997,7 @@ service cloud.firestore {
               {formatPrice(isInstructor ? scopedRevenue : totalRevenue)}
             </p>
             <p className="text-[11px] text-stone-500">
-              {isInstructor ? 'Thực nhận từ học viên mua khóa của bạn' : 'Chuyển khoản VietQR tự động'}
+              {isInstructor ? 'Thực nhận từ học viên mua khóa của bạn' : 'Bấm để xem chi tiết doanh thu →'}
             </p>
           </div>
 
@@ -2067,6 +2076,20 @@ service cloud.firestore {
 
           {!isInstructor && (
             <button
+              onClick={() => setActiveTab('revenue')}
+              className={`py-3 px-4 border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
+                activeTab === 'revenue'
+                  ? 'border-red-700 text-red-700 font-bold'
+                  : 'border-transparent text-stone-600 hover:text-stone-900 font-medium'
+              }`}
+            >
+              <DollarSign className="w-4 h-4" />
+              <span>4. Doanh Thu</span>
+            </button>
+          )}
+
+          {!isInstructor && (
+            <button
               onClick={() => setActiveTab('homepage')}
               className={`py-3 px-4 border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
                 activeTab === 'homepage'
@@ -2075,7 +2098,7 @@ service cloud.firestore {
               }`}
             >
               <Layout className="w-4 h-4" />
-              <span>4. Cài Đặt Trang Chủ & Giao Diện</span>
+              <span>5. Cài Đặt Trang Chủ & Giao Diện</span>
             </button>
           )}
 
@@ -2089,7 +2112,7 @@ service cloud.firestore {
               }`}
             >
               <CreditCard className="w-4 h-4" />
-              <span>5. Cài Đặt Thanh Toán & Ngân Hàng (SePay)</span>
+              <span>6. Cài Đặt Thanh Toán & Ngân Hàng (SePay)</span>
             </button>
           )}
 
@@ -2103,7 +2126,7 @@ service cloud.firestore {
               }`}
             >
               <Database className="w-4 h-4" />
-              <span>6. Cấu Hình Firebase Storage</span>
+              <span>7. Cấu Hình Firebase Storage</span>
             </button>
           )}
         </div>
@@ -3611,6 +3634,17 @@ service cloud.firestore {
         )}
 
         {/* TAB 4: Cài Đặt Trang Chủ & Giao Diện Website */}
+        {/* TAB 4: Doanh Thu Giảng Viên & Chi Tiết Giao Dịch */}
+        {!isInstructor && activeTab === 'revenue' && (
+          <AdminRevenueTab
+            instructors={localInstructors}
+            courses={scopedCourses}
+            students={students}
+            validEnrollments={validEnrollments}
+          />
+        )}
+
+        {/* TAB 5: Cài Đặt Trang Chủ & Giao Diện Website */}
         {activeTab === 'homepage' && (
           <AdminHomepageSettings
             onNavigateHome={() => onNavigate('home')}
@@ -5520,21 +5554,35 @@ service cloud.firestore {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-stone-700 mb-1">Giá bán ưu đãi (VNĐ)</label>
-                  <input
-                    type="number"
-                    value={newCourseDiscountPrice}
-                    onChange={(e) => setNewCourseDiscountPrice(Number(e.target.value))}
-                    className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={formatVndInput(newCourseDiscountPrice)}
+                      onChange={(e) => setNewCourseDiscountPrice(parseVndInput(e.target.value))}
+                      className="w-full p-2.5 pr-12 bg-stone-50 border border-stone-200 rounded-xl font-bold text-stone-900 tabular-nums focus:outline-none focus:border-red-600 focus:bg-white"
+                    />
+                    <span className="absolute right-3 top-2.5 text-[11px] font-bold text-stone-400 pointer-events-none">
+                      VNĐ
+                    </span>
+                  </div>
                 </div>
                 <div>
                   <label className="block font-bold text-stone-700 mb-1">Giá gốc (VNĐ)</label>
-                  <input
-                    type="number"
-                    value={newCourseOriginalPrice}
-                    onChange={(e) => setNewCourseOriginalPrice(Number(e.target.value))}
-                    className="w-full p-2.5 bg-stone-50 border border-stone-200 rounded-xl"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={formatVndInput(newCourseOriginalPrice)}
+                      onChange={(e) => setNewCourseOriginalPrice(parseVndInput(e.target.value))}
+                      className="w-full p-2.5 pr-12 bg-stone-50 border border-stone-200 rounded-xl font-bold text-stone-900 tabular-nums focus:outline-none focus:border-red-600 focus:bg-white"
+                    />
+                    <span className="absolute right-3 top-2.5 text-[11px] font-bold text-stone-400 pointer-events-none">
+                      VNĐ
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -7450,15 +7498,35 @@ service cloud.firestore {
                     <label className="font-bold text-stone-700">
                       {discountType === 'percent' ? 'Mức giảm (%)' : 'Số tiền giảm (VNĐ)'}:
                     </label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      max={discountType === 'percent' ? 100 : 10000000}
-                      value={discountValue}
-                      onChange={(e) => setDiscountValue(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl font-bold text-stone-900 focus:outline-none focus:border-red-600"
-                    />
+                    {discountType === 'fixed' ? (
+                      <div className="relative">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          required
+                          placeholder="vd: 200.000"
+                          value={formatVndInput(discountValue)}
+                          onChange={(e) => {
+                            const parsed = parseVndInput(e.target.value);
+                            setDiscountValue(Math.min(parsed, 100000000));
+                          }}
+                          className="w-full px-3 py-2 pr-12 bg-stone-50 border border-stone-200 rounded-xl font-bold text-stone-900 tabular-nums focus:outline-none focus:border-red-600 focus:bg-white"
+                        />
+                        <span className="absolute right-3 top-2 text-[11px] font-bold text-stone-400 pointer-events-none">
+                          VNĐ
+                        </span>
+                      </div>
+                    ) : (
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        max={100}
+                        value={discountValue}
+                        onChange={(e) => setDiscountValue(Number(e.target.value))}
+                        className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl font-bold text-stone-900 focus:outline-none focus:border-red-600"
+                      />
+                    )}
                   </div>
 
                   {/* Scope */}

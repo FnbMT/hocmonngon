@@ -824,5 +824,126 @@ export const FirebaseService = {
       const message = err instanceof Error ? err.message : String(err);
       return { success: false, message: `Kết nối thất bại: ${message}` };
     }
+  },
+
+  /**
+   * Lắng nghe thời gian thực (onSnapshot) giao dịch chuyển khoản thật từ SePay Webhook
+   * trong collection `transactions` trên Firestore (chỉ Serverless Webhook mới được ghi).
+   */
+  subscribeToCoursePayment(params: {
+    courseIds: string[];
+    studentPhone: string;
+    minAmount: number;
+    startedAtMs: number;
+    onPaid: (tx: { id: string; transferAmount: number; gateway?: string; content?: string }) => void;
+  }): () => void {
+    if (!this.isConfigured()) return () => {};
+    const db = this.getDb();
+    if (!db) return () => {};
+
+    const cleanPhone = params.studentPhone.replace(/[^0-9]/g, '');
+    const courseIdSet = new Set(params.courseIds);
+    const minAcceptable = Math.max(0, Math.floor(params.minAmount * 0.9));
+    // Chấp nhận giao dịch trong vòng 15 phút trước khi mở trang thanh toán trở về sau
+    const cutoffMs = params.startedAtMs - 15 * 60 * 1000;
+
+    return onSnapshot(
+      collection(db, 'transactions'),
+      (snap) => {
+        for (const docSnap of snap.docs) {
+          const data = docSnap.data();
+          if (data.status !== 'success') continue;
+
+          const txAmount = Number(data.transferAmount || 0);
+          if (txAmount < minAcceptable) continue;
+
+          const txPhone = String(data.studentPhone || '').replace(/[^0-9]/g, '');
+          const txContentDigits = String(data.content || '').replace(/[^0-9]/g, '');
+          const phoneMatches =
+            cleanPhone.length >= 9 &&
+            (txPhone === cleanPhone || txContentDigits.includes(cleanPhone));
+
+          const courseMatches = Boolean(data.courseId && courseIdSet.has(String(data.courseId)));
+
+          // Kiểm tra thời gian giao dịch để tránh khớp nhầm giao dịch cũ từ nhiều ngày trước
+          let txTimeMs = Date.now();
+          if (data.createdAt && typeof data.createdAt.toMillis === 'function') {
+            txTimeMs = data.createdAt.toMillis();
+          } else if (typeof data.transactionDate === 'string') {
+            const parsed = Date.parse(data.transactionDate.replace(' ', 'T'));
+            if (!Number.isNaN(parsed)) txTimeMs = parsed;
+          }
+
+          if (phoneMatches && courseMatches && txTimeMs >= cutoffMs) {
+            params.onPaid({
+              id: docSnap.id,
+              transferAmount: txAmount,
+              gateway: data.gateway || 'Ngân hàng',
+              content: data.content || ''
+            });
+            return;
+          }
+        }
+      },
+      (err) => console.warn('Realtime payment listener skipped:', err)
+    );
+  },
+
+  /**
+   * Kiểm tra tức thì trong Firestore `transactions` xem SePay Webhook đã ghi nhận giao dịch thật hay chưa.
+   */
+  async checkCoursePaymentNow(params: {
+    courseIds: string[];
+    studentPhone: string;
+    minAmount: number;
+    startedAtMs: number;
+  }): Promise<{ id: string; transferAmount: number; gateway?: string; content?: string } | null> {
+    try {
+      if (!this.isConfigured()) return null;
+      const db = this.getDb();
+      if (!db) return null;
+
+      const cleanPhone = params.studentPhone.replace(/[^0-9]/g, '');
+      if (cleanPhone.length < 9) return null;
+
+      const courseIdSet = new Set(params.courseIds);
+      const minAcceptable = Math.max(0, Math.floor(params.minAmount * 0.9));
+      const cutoffMs = params.startedAtMs - 15 * 60 * 1000;
+
+      const snap = await getDocs(collection(db, 'transactions'));
+      for (const docSnap of snap.docs) {
+        const data = docSnap.data();
+        if (data.status !== 'success') continue;
+
+        const txAmount = Number(data.transferAmount || 0);
+        if (txAmount < minAcceptable) continue;
+
+        const txPhone = String(data.studentPhone || '').replace(/[^0-9]/g, '');
+        const txContentDigits = String(data.content || '').replace(/[^0-9]/g, '');
+        const phoneMatches = txPhone === cleanPhone || txContentDigits.includes(cleanPhone);
+        const courseMatches = Boolean(data.courseId && courseIdSet.has(String(data.courseId)));
+
+        let txTimeMs = Date.now();
+        if (data.createdAt && typeof data.createdAt.toMillis === 'function') {
+          txTimeMs = data.createdAt.toMillis();
+        } else if (typeof data.transactionDate === 'string') {
+          const parsed = Date.parse(data.transactionDate.replace(' ', 'T'));
+          if (!Number.isNaN(parsed)) txTimeMs = parsed;
+        }
+
+        if (phoneMatches && courseMatches && txTimeMs >= cutoffMs) {
+          return {
+            id: docSnap.id,
+            transferAmount: txAmount,
+            gateway: data.gateway || 'Ngân hàng',
+            content: data.content || ''
+          };
+        }
+      }
+      return null;
+    } catch (err) {
+      console.warn('Error checking payment in Firestore:', err);
+      return null;
+    }
   }
 };

@@ -24,6 +24,7 @@ import {
 import { Course, PaymentBankConfig, SePayConfig, SePayTransaction } from '../types';
 import { PaymentService, POPULAR_VIETNAM_BANKS } from '../services/paymentService';
 import { StorageService } from '../services/storage';
+import { formatVndInput, parseVndInput } from '../utils/currency';
 
 interface AdminPaymentSettingsProps {
   courses: Course[];
@@ -638,12 +639,19 @@ export const AdminPaymentSettings: React.FC<AdminPaymentSettingsProps> = ({
                 </div>
                 <div>
                   <label className="block font-bold text-stone-700 mb-1">Số tiền (VNĐ):</label>
-                  <input
-                    type="number"
-                    value={simAmount}
-                    onChange={(e) => setSimAmount(Number(e.target.value))}
-                    className="w-full p-2 bg-white border border-stone-200 rounded-xl font-mono font-bold text-red-700"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={formatVndInput(simAmount)}
+                      onChange={(e) => setSimAmount(parseVndInput(e.target.value))}
+                      className="w-full p-2 pr-12 bg-white border border-stone-200 rounded-xl font-mono font-bold text-red-700 tabular-nums"
+                    />
+                    <span className="absolute right-3 top-2 text-[11px] font-bold text-stone-400 pointer-events-none">
+                      VNĐ
+                    </span>
+                  </div>
                 </div>
               </div>
 

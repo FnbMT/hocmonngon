@@ -38,17 +38,46 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'all' | 'learning' | 'completed' | 'trial'>('all');
   const [newQuestionText, setNewQuestionText] = useState('');
-  const [selectedChefName, setSelectedChefName] = useState('Chef Nguyễn Văn Tuấn');
   const [questionSentNotice, setQuestionSentNotice] = useState(false);
 
+  // Chỉ giữ lại các lượt đăng ký thuộc các khóa học đang tồn tại thực tế
+  const validEnrollments = enrollments.filter(e => courses.some(c => c.id === e.courseId));
+
   // Separate enrollments
-  const paidEnrollments = enrollments.filter(e => e.type === 'paid');
-  const trialEnrollments = enrollments.filter(e => e.type === 'trial');
+  const paidEnrollments = validEnrollments.filter(e => e.type === 'paid');
+  const trialEnrollments = validEnrollments.filter(e => e.type === 'trial');
   const learningEnrollments = paidEnrollments.filter(e => e.status !== 'completed');
   const completedEnrollments = paidEnrollments.filter(e => e.status === 'completed');
 
+  // Tính số công thức thực tế khả dụng từ các khóa học học viên đã mua / đang học thử
+  const unlockedRecipesCount = validEnrollments.reduce((sum, enr) => {
+    const course = courses.find(c => c.id === enr.courseId);
+    if (!course) return sum;
+    const allLessons = course.chapters.flatMap(ch => ch.lessons);
+    if (enr.type === 'paid') {
+      return sum + allLessons.length;
+    }
+    // Với khóa học thử: chỉ tính các bài học miễn phí
+    const freeLessons = allLessons.filter(l => l.isFreeTrial);
+    return sum + freeLessons.length;
+  }, 0);
+
+  // Tính số ngày học thử còn lại thực tế (nếu có khóa học thử)
+  const getRemainingTrialDays = (expiresAt?: string): number | null => {
+    if (!expiresAt) return null;
+    const diffMs = new Date(expiresAt).getTime() - Date.now();
+    if (Number.isNaN(diffMs)) return null;
+    return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+  };
+  const nearestTrialDays = trialEnrollments.length > 0
+    ? getRemainingTrialDays(trialEnrollments[0]?.trialExpiresAt)
+    : null;
+
+  // Chỉ hiển thị câu hỏi của chính học viên đang đăng nhập
+  const myQuestions = questions.filter(q => q.studentId === currentUser.id);
+
   // Filtered by tab
-  const displayedEnrollments = enrollments.filter(e => {
+  const displayedEnrollments = validEnrollments.filter(e => {
     if (activeTab === 'all') return e.type === 'paid';
     if (activeTab === 'learning') return e.type === 'paid' && e.status !== 'completed';
     if (activeTab === 'completed') return e.status === 'completed';
@@ -56,17 +85,28 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     return true;
   });
 
-  // Featured "Đang học dở" course (e.g. Pho Bo)
-  const heroEnrollment = learningEnrollments[0] || paidEnrollments[0] || enrollments[0];
+  // Featured "Đang học dở" course
+  const heroEnrollment = learningEnrollments[0] || paidEnrollments[0] || validEnrollments[0];
   const heroCourse = heroEnrollment ? courses.find(c => c.id === heroEnrollment.courseId) : null;
-  const heroTotalLessons = heroCourse ? heroCourse.chapters.reduce((acc, c) => acc + c.lessons.length, 0) : 18;
-  const heroCompletedCount = heroEnrollment ? heroEnrollment.completedLessonIds.length : 12;
-  const heroProgressPercent = Math.round((heroCompletedCount / (heroTotalLessons || 1)) * 100);
+  const heroAllLessons = heroCourse ? heroCourse.chapters.flatMap(c => c.lessons) : [];
+  const heroTotalLessons = heroAllLessons.length;
+  const heroCompletedCount = heroEnrollment ? heroEnrollment.completedLessonIds.length : 0;
+  const heroProgressPercent = heroTotalLessons > 0
+    ? Math.min(100, Math.round((heroCompletedCount / heroTotalLessons) * 100))
+    : 0;
+  const heroNextLesson = heroEnrollment
+    ? heroAllLessons.find(l => !heroEnrollment.completedLessonIds.includes(l.id)) || heroAllLessons[0]
+    : undefined;
+
+  const defaultChefName =
+    heroCourse?.instructorName ||
+    courses[0]?.instructorName ||
+    'Bếp trưởng Học Món Ngon';
 
   const handleAskQuestion = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newQuestionText.trim()) return;
-    onSendQuestion(selectedChefName, newQuestionText);
+    onSendQuestion(defaultChefName, newQuestionText);
     setNewQuestionText('');
     setQuestionSentNotice(true);
     setTimeout(() => setQuestionSentNotice(false), 4000);
@@ -131,7 +171,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 {trialEnrollments.length} Khóa thử
               </span>
               <p className="text-xs text-stone-500">
-                Thời hạn còn 5 ngày
+                {trialEnrollments.length === 0
+                  ? 'Chưa đăng ký học thử'
+                  : nearestTrialDays !== null
+                    ? `Thời hạn còn ${nearestTrialDays} ngày`
+                    : 'Đang trải nghiệm miễn phí'}
               </p>
             </div>
           </div>
@@ -143,10 +187,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </span>
             <div className="space-y-1">
               <span className="text-2xl sm:text-3xl font-black text-stone-900">
-                {completedEnrollments.length > 0 ? '1' : '0'} Chứng chỉ
+                {completedEnrollments.length} Chứng chỉ
               </span>
-              <p className="text-xs text-stone-500">
-                {completedEnrollments[0]?.courseTitle || 'Đang rèn luyện'}
+              <p className="text-xs text-stone-500 line-clamp-1">
+                {completedEnrollments[0]?.courseTitle || 'Chưa có chứng chỉ'}
               </p>
             </div>
           </div>
@@ -154,14 +198,14 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           {/* Card 4 */}
           <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-xs relative overflow-hidden">
             <span className="absolute top-4 right-4 px-2 py-0.5 rounded text-[10px] font-bold bg-stone-100 text-stone-700">
-              Đã lưu
+              Bài học & Công thức
             </span>
             <div className="space-y-1">
               <span className="text-2xl sm:text-3xl font-black text-stone-900">
-                14 Công thức
+                {unlockedRecipesCount} Công thức
               </span>
               <p className="text-xs text-stone-500">
-                Ghi chú bếp đã lưu
+                {unlockedRecipesCount > 0 ? 'Khả dụng từ khóa học của bạn' : 'Chưa mở khóa công thức nào'}
               </p>
             </div>
           </div>
@@ -197,9 +241,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   <h2 className="text-2xl font-black text-stone-900 leading-snug">
                     {heroCourse.title}
                   </h2>
-                  <p className="text-xs text-stone-500 mt-1">
-                    Bài 13: Kỹ thuật căn chỉnh lửa, lọc bọt và ủ hương thảo mộc bí truyền
-                  </p>
+                  {heroNextLesson && (
+                    <p className="text-xs text-stone-500 mt-1">
+                      Bài tiếp theo: {heroNextLesson.title}
+                    </p>
+                  )}
                 </div>
 
                 {/* Progress bar */}
@@ -216,14 +262,18 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Action Buttons matching Image 5 */}
+                {/* Action Buttons */}
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <button
-                    onClick={() => onOpenPlayer(heroCourse)}
+                    onClick={() => onOpenPlayer(heroCourse, heroNextLesson?.id)}
                     className="px-6 py-3 bg-red-700 hover:bg-red-800 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-white" />
-                    <span>Tiếp Tục Học (18 phút còn lại)</span>
+                    <span>
+                      {heroNextLesson?.durationMinutes
+                        ? `Tiếp Tục Học (${heroNextLesson.durationMinutes} phút)`
+                        : 'Tiếp Tục Học'}
+                    </span>
                   </button>
                   <button
                     onClick={() => onNavigate('course', { courseId: heroCourse.id })}
@@ -289,13 +339,38 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </div>
           </div>
 
-          {/* Course Cards Grid matching Image 5 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {displayedEnrollments.map(enr => {
-              const course = courses.find(c => c.id === enr.courseId);
-              const totalLessons = course ? course.chapters.reduce((acc, c) => acc + c.lessons.length, 0) : 18;
-              const completedCount = enr.completedLessonIds.length;
-              const percent = enr.status === 'completed' ? 100 : Math.round((completedCount / (totalLessons || 1)) * 100);
+          {/* Course Cards Grid */}
+          {displayedEnrollments.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-stone-200 p-8 sm:p-10 text-center space-y-3">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center">
+                <BookOpen className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-black text-stone-900">
+                Bạn chưa có khóa học nào trong mục này
+              </h3>
+              <p className="text-xs text-stone-500 max-w-md mx-auto">
+                Khám phá các khóa học thực chiến từ các Bếp trưởng hàng đầu để bắt đầu học và mở khóa toàn bộ công thức chuẩn.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('catalog')}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-red-700 hover:bg-red-800 text-white text-xs font-extrabold rounded-xl shadow-xs transition-colors cursor-pointer mt-1"
+              >
+                <span>Khám phá khóa học ngay</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {displayedEnrollments.map(enr => {
+                const course = courses.find(c => c.id === enr.courseId);
+                const totalLessons = course ? course.chapters.reduce((acc, c) => acc + c.lessons.length, 0) : 0;
+                const completedCount = enr.completedLessonIds.length;
+                const percent = enr.status === 'completed'
+                  ? 100
+                  : totalLessons > 0
+                    ? Math.min(100, Math.round((completedCount / totalLessons) * 100))
+                    : 0;
 
               return (
                 <div
@@ -380,9 +455,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               );
             })}
           </div>
+          )}
         </section>
 
-        {/* Section: TRẢI NGHIỆM MIỄN PHÍ - Khóa Học Thử Miễn Phí Của Bạn matching Image 5 */}
+        {/* Section: TRẢI NGHIỆM MIỄN PHÍ - Khóa Học Thử Miễn Phí Của Bạn */}
         {trialEnrollments.length > 0 && (
           <section className="bg-white rounded-3xl border border-stone-200 p-6 sm:p-7 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -394,15 +470,20 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   Khóa Học Thử Miễn Phí Của Bạn
                 </h3>
               </div>
-              <span className="text-xs font-bold text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200 flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5" />
-                Còn 4 ngày 18 giờ
-              </span>
+              {nearestTrialDays !== null && (
+                <span className="text-xs font-bold text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200 flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" />
+                  Còn {nearestTrialDays} ngày
+                </span>
+              )}
             </div>
 
             <div className="space-y-3">
               {trialEnrollments.map(trialEnr => {
                 const course = courses.find(c => c.id === trialEnr.courseId);
+                const freeLessonCount = course
+                  ? course.chapters.flatMap(ch => ch.lessons).filter(l => l.isFreeTrial).length
+                  : 0;
                 return (
                   <div
                     key={trialEnr.id}
@@ -418,7 +499,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                         <p className="text-[11px] font-semibold text-stone-500">{trialEnr.instructorName}</p>
                         <h4 className="font-bold text-sm text-stone-900">{trialEnr.courseTitle}</h4>
                         <p className="text-xs text-red-700 font-semibold mt-0.5">
-                          {trialEnr.completedLessonIds.length}/3 bài miễn phí đã hoàn thành
+                          {trialEnr.completedLessonIds.length}/{freeLessonCount} bài học thử đã hoàn thành
                         </p>
                       </div>
                     </div>
@@ -428,13 +509,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                         onClick={() => course && onOpenPlayer(course)}
                         className="px-4 py-2 bg-stone-200 hover:bg-stone-300 text-stone-800 text-xs font-bold rounded-lg transition-colors cursor-pointer"
                       >
-                        Học tiếp bài thử số 2
+                        Tiếp tục học thử
                       </button>
                       <button
                         onClick={() => course && onUpgradeTrial(course)}
                         className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-sm transition-colors cursor-pointer"
                       >
-                        Nâng cấp trọn đời (-25% ưu đãi)
+                        Nâng cấp trọn đời
                       </button>
                     </div>
                   </div>
@@ -483,13 +564,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </div>
           )}
 
-          {/* List of recent Q&A */}
-          {questions.length > 0 && (
+          {/* List of recent Q&A (strictly only current student's own questions) */}
+          {myQuestions.length > 0 && (
             <div className="space-y-3 pt-2">
               <h4 className="text-xs font-bold text-stone-700 uppercase tracking-wider">
-                Lịch sử giải đáp của Bếp Trưởng:
+                Lịch sử câu hỏi của bạn:
               </h4>
-              {questions.slice(0, 3).map((q) => (
+              {myQuestions.slice(0, 5).map((q) => (
                 <div key={q.id} className="p-4 bg-stone-50 rounded-2xl border border-stone-200 text-xs space-y-2">
                   <div className="flex justify-between items-start text-stone-700">
                     <p className="font-bold text-stone-900">

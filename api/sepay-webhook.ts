@@ -256,7 +256,7 @@ export default async function handler(req: any, res: any) {
           id: studentId,
           name: studentName,
           phone: extractedPhone,
-          email: `${extractedPhone}@hocmonngon.vn`,
+          email: '',
           role: 'student',
           registeredAt: new Date().toISOString().split('T')[0],
           goal: `Tự động kích hoạt qua SePay: ${matchedCourse.title.split(' - ')[0]}`,

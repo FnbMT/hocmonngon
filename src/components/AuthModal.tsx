@@ -25,6 +25,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [identifier, setIdentifier] = useState('');
+  const [registerPhone, setRegisterPhone] = useState('');
+  const [registerEmail, setRegisterEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -44,12 +46,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const cleanId = identifier.trim().toLowerCase();
       const cleanPhone = cleanId.replace(/[\s.-]/g, '');
 
-      if (!cleanId || !password) {
-        setAuthError('Vui lòng nhập đầy đủ thông tin đăng nhập và mật khẩu.');
-        return;
-      }
-
       if (mode === 'login') {
+        if (!cleanId || !password) {
+          setAuthError('Vui lòng nhập đầy đủ thông tin đăng nhập và mật khẩu.');
+          return;
+        }
         // 1. Kiểm tra đăng nhập Giảng viên (username, email hoặc SĐT)
         const instructorCandidate = StorageService.findInstructorByCredentials(cleanId);
         if (instructorCandidate) {
@@ -138,33 +139,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       } else {
         // Đăng ký tài khoản mới: BẮT BUỘC LUÔN LÀ HỌC VIÊN & BĂM MẬT KHẨU
+        const cleanRegPhone = registerPhone.trim().replace(/[\s.-]/g, '');
+        const cleanRegEmail = registerEmail.trim().toLowerCase();
+
+        if (!name.trim()) {
+          setAuthError('Vui lòng nhập họ và tên của bạn.');
+          return;
+        }
+
+        if (!cleanRegPhone && !cleanRegEmail) {
+          setAuthError('Vui lòng nhập Số điện thoại hoặc Email để đăng ký.');
+          return;
+        }
+
         if (password.length < 6) {
           setAuthError('Mật khẩu phải có tối thiểu 6 ký tự để đảm bảo an toàn.');
           return;
         }
 
-        if (cleanId === 'admin' || cleanId === 'admin@hocmonngon.vn') {
-          setAuthError('Tên đăng nhập này không khả dụng. Vui lòng chọn Email hoặc Số điện thoại khác.');
+        if (cleanRegEmail === 'admin@hocmonngon.vn' || cleanRegPhone === 'admin') {
+          setAuthError('Thông tin này không khả dụng. Vui lòng dùng Số điện thoại hoặc Email cá nhân của bạn.');
           return;
         }
 
         const alreadyExists = students.some(s => {
           const sEmail = (s.email || '').trim().toLowerCase();
           const sPhone = (s.phone || '').trim().replace(/[\s.-]/g, '');
-          return (sEmail && sEmail === cleanId) || (sPhone && sPhone === cleanPhone);
+          return (
+            (cleanRegEmail && sEmail === cleanRegEmail) ||
+            (cleanRegPhone && sPhone === cleanRegPhone)
+          );
         });
 
         if (alreadyExists) {
-          setAuthError('Email hoặc Số điện thoại này đã được đăng ký. Vui lòng chuyển sang tab Đăng nhập.');
+          setAuthError('Số điện thoại hoặc Email này đã được đăng ký. Vui lòng chuyển sang tab Đăng nhập.');
           return;
         }
 
         const hashedPassword = await hashPassword(password);
         const newStudent: Student = {
           id: 'student-' + Date.now(),
-          name: name.trim() || 'Học viên mới',
-          email: identifier.includes('@') ? identifier.trim().toLowerCase() : `${cleanPhone}@hocmonngon.vn`,
-          phone: identifier.includes('@') ? '' : identifier.trim(),
+          name: name.trim(),
+          email: cleanRegEmail, // Không tự động tạo email giả nếu học viên chưa nhập
+          phone: registerPhone.trim(),
           role: 'student',
           passwordHash: hashedPassword,
           registeredAt: new Date().toISOString().split('T')[0]
@@ -287,33 +304,64 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             {/* Input Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
-              {mode === 'register' && (
+              {mode === 'register' ? (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Họ và tên <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ví dụ: Nguyễn Văn A"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:border-red-600 focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Số điện thoại <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="vd: 0912345678"
+                      value={registerPhone}
+                      onChange={(e) => setRegisterPhone(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:border-red-600 focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Email <span className="text-stone-400 font-normal">(Không bắt buộc)</span>
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="vd: email@gmail.com"
+                      value={registerEmail}
+                      onChange={(e) => setRegisterEmail(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:border-red-600 focus:bg-white"
+                    />
+                  </div>
+                </>
+              ) : (
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Họ và tên</label>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Tên đăng nhập, Số điện thoại hoặc Email
+                  </label>
                   <input
                     type="text"
                     required
-                    placeholder="Ví dụ: Nguyễn Văn A"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Nhập tên đăng nhập, SĐT hoặc Email"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
                     className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:border-red-600 focus:bg-white"
                   />
                 </div>
               )}
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  {mode === 'login' ? 'Tên đăng nhập, Số điện thoại hoặc Email' : 'Số điện thoại hoặc Email'}
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder={mode === 'login' ? 'Nhập tên đăng nhập, SĐT hoặc Email' : 'vd: 0912345678 hoặc email@domain.com'}
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:border-red-600 focus:bg-white"
-                />
-              </div>
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">

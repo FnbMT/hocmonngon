@@ -188,7 +188,11 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-stone-200 py-2 z-50 animate-in fade-in slide-in-from-top-2">
                     <div className="px-4 py-2 border-b border-stone-100">
                       <p className="font-bold text-sm text-stone-900">{currentUser.name}</p>
-                      <p className="text-xs text-stone-500 truncate">{currentUser.email}</p>
+                      {(currentUser.email || currentUser.phone) && (
+                        <p className="text-xs text-stone-500 truncate">
+                          {currentUser.email || currentUser.phone}
+                        </p>
+                      )}
                       <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold ${
                         currentUser.role === 'admin' 
                           ? 'bg-stone-900 text-white' 
@@ -196,7 +200,7 @@ export const Header: React.FC<HeaderProps> = ({
                           ? 'bg-amber-100 text-amber-900'
                           : 'bg-red-50 text-red-700'
                       }`}>
-                        {currentUser.role === 'admin' ? 'Tài khoản Quản Trị Viên' : currentUser.role === 'instructor' ? 'Tài khoản Giảng Viên' : 'Đang kích hoạt khóa học'}
+                        {currentUser.role === 'admin' ? 'Tài khoản Quản Trị Viên' : currentUser.role === 'instructor' ? 'Tài khoản Giảng Viên' : 'Tài khoản Học viên'}
                       </span>
                     </div>
 
